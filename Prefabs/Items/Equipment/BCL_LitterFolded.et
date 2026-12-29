@@ -1,0 +1,67 @@
+GenericEntity : "{C95E11C60810F432}Prefabs/Items/Core/Item_Base.et" {
+ ID "508AB2013EEE1E00"
+ components {
+  ActionsManagerComponent "{508AB5952B584B2E}" {
+   ActionContexts {
+    UserActionContext "{508AC2ABEC97066C}" {
+     Position PointInfo "{508AC2ABEAC4A0F5}" {
+      Offset 0 0.15 0
+     }
+     Radius 0.4
+    }
+   }
+   additionalActions {
+    BCL_UnfoldLitterUserAction "{6BC1A77E0D2F601C}" {
+     ParentContextList {
+      "default"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F601D}" {
+      Name "Unfold litter"
+     }
+     ActionTitle "Unfold litter"
+     VisibilityRange 3
+     Duration 1
+     "Sort Priority" 1
+    }
+   }
+  }
+  InventoryItemComponent "{5222EB4D0C73006B}" {
+   Attributes SCR_ItemAttributeCollection "{5222EB4D0A2B466B}" {
+    ItemDisplayName SCR_InventoryUIInfo "{5222EB4D07D865FA}" {
+     Name "Folding litter"
+     Description "Quad-fold litter for moving casualties. Fits the launcher slot on the back or a large backpack. Put it on the ground and unfold it. Two people carry it 35% faster than one person can carry a casualty, four people 50% faster."
+    }
+    ItemPhysAttributes ItemPhysicalAttributes PhysicalAttributes {
+     Weight 7
+     SizeSetupStrategy Manual
+     ItemDimensions 20 20 20
+     ItemVolume 7500
+    }
+    CustomAttributes {
+     PreviewRenderAttributes "{6BC1A77E0D2F6F01}" {
+      CameraOrbitAngles 25 -50 0
+      CameraDistanceToItem 1.2
+      FOV 40
+     }
+    }
+   }
+  }
+  BCL_FoldedLitterComponent "{6BC1A77E0D2F6F07}" {
+  }
+  SignalsManagerComponent "{6BC1A77E0D2F6F06}" {
+  }
+  WeaponComponent "{6BC1A77E0D2F6F04}" {
+   WeaponSlotType "primary"
+   UIInfo WeaponUIInfo "{6BC1A77E0D2F6F05}" {
+    Name "Folding litter"
+   }
+  }
+  MeshObject "{6BC1A77E0D2F6F02}" {
+   Object "{6BC1A77E0D2F3003}Assets/CasualtyCarry/Litter/BCL_LitterFolded.xob"
+  }
+  RigidBody "{6BC1A77E0D2F6F03}" {
+   Mass 7
+   ModelGeometry 1
+  }
+ }
+}

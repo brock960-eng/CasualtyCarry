@@ -1,0 +1,22 @@
+GameProject {
+ ID "CasualtyCarry"
+ GUID "6BC1A77E0D2F4C10"
+ TITLE "Buddy Carry and Litter"
+ Dependencies {
+  "58D0FB3206B6F859" "65AD7D0D9941A380" "65AD7C379CBD394D"
+ }
+ Configurations {
+  GameProjectConfig PC {
+  }
+  GameProjectConfig XBOX_ONE {
+  }
+  GameProjectConfig XBOX_SERIES {
+  }
+  GameProjectConfig PS4 {
+  }
+  GameProjectConfig PS5 {
+  }
+  GameProjectConfig HEADLESS {
+  }
+ }
+}

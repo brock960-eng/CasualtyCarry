@@ -1,0 +1,5 @@
+MatPBRBasic {
+ SurfaceProperties "{CE9253778DD8FBDE}Common/Materials/Game/metal.gamemat"
+ BCRMap "{6BC1A77E0D2F3470}Assets/CasualtyCarry/Litter/Data/Litter_Hardware_BCR.edds"
+ NMOMap "{6BC1A77E0D2F3471}Assets/CasualtyCarry/Litter/Data/Litter_Hardware_NMO.edds"
+}

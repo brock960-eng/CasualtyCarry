@@ -1,0 +1,13 @@
+MatPBRBasic {
+ SurfaceProperties "{13581C35484F3000}Common/Materials/Game/fabric.gamemat"
+ BCRMap "{6BC1A77E0D2F3480}Assets/CasualtyCarry/Litter/Data/Litter_Mesh_BCR.edds"
+ NMOMap "{6BC1A77E0D2F3481}Assets/CasualtyCarry/Litter/Data/Litter_Mesh_NMO.edds"
+ BlendMode AlphaBlend
+ AlphaTest 0.01
+ AlphaMul 0.95
+ OpacityMap "{6BC1A77E0D2F3482}Assets/CasualtyCarry/Litter/Data/Litter_Mesh_A.edds"
+ GlobalMapsUVTransform MatUVTransform "{6BC1A77E0D2F3208}" {
+  TilingU 4
+  TilingV 4
+ }
+}

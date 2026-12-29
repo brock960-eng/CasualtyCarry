@@ -1,0 +1,56 @@
+MetaFileClass {
+ Name "{6BC1A77E0D2F3004}Assets/CasualtyCarry/Litter/BCL_LitterRig.xob"
+ Configurations {
+  FBXResourceClass PC {
+   ExportSkinning 1
+   ExportSceneHierarchy 1
+   MaterialAssigns {
+    MaterialAssignClass "{6BC1A77E0D2F7001}" {
+     SourceMaterial "Litter_Hardware"
+     AssignedMaterial "{6BC1A77E0D2F3107}Assets/CasualtyCarry/Litter/Data/Litter_Hardware.emat"
+    }
+    MaterialAssignClass "{6BC1A77E0D2F7002}" {
+     SourceMaterial "Litter_Mesh"
+     AssignedMaterial "{6BC1A77E0D2F3108}Assets/CasualtyCarry/Litter/Data/Litter_Mesh.emat"
+    }
+    MaterialAssignClass "{6BC1A77E0D2F7003}" {
+     SourceMaterial "Litter_Sleeve"
+     AssignedMaterial "{6BC1A77E0D2F3109}Assets/CasualtyCarry/Litter/Data/Litter_Sleeve.emat"
+    }
+    MaterialAssignClass "{6BC1A77E0D2F7004}" {
+     SourceMaterial "Litter_Webbing"
+     AssignedMaterial "{6BC1A77E0D2F3102}Assets/CasualtyCarry/Litter/Data/Litter_Webbing.emat"
+    }
+   }
+   MeshParams {
+    MeshParam BCL_LitterRig {
+    }
+   }
+   Common TXOCommonClass "{6BC1A77E0D2F8000}" : "{0877E7C4BB2B2C9A}Configs/System/ResourceTypes/PC/MeshObjectCommon.conf" {
+   }
+   ApplicationVendor "Blender Foundation"
+   ApplicationName "Blender (stable FBX IO)"
+   ApplicationVersion "5.3.1"
+  }
+  FBXResourceClass XBOX_ONE : PC {
+   Common TXOCommonClass "{6BC1A77E0D2F8001}" : "{9D5B6207F7628CE2}Configs/System/ResourceTypes/XBOX_ONE/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass XBOX_SERIES : PC {
+   Common TXOCommonClass "{6BC1A77E0D2F8002}" : "{DD9F02115C764647}Configs/System/ResourceTypes/XBOX_SERIES/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass PS4 : PC {
+   Common TXOCommonClass "{6BC1A77E0D2F8003}" : "{53EC476BC921D99A}Configs/System/ResourceTypes/PS4/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass PS5 : PC {
+   Common TXOCommonClass "{6BC1A77E0D2F8004}" : "{F62AA8E7B8EA9D26}Configs/System/ResourceTypes/PS5/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass HEADLESS : PC {
+   Common TXOCommonClass "{6BC1A77E0D2F8005}" : "{3A5B3356978039E8}Configs/System/ResourceTypes/HEADLESS/MeshObjectCommon.conf" {
+   }
+  }
+ }
+}

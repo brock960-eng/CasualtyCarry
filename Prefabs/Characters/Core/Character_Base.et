@@ -1,0 +1,22 @@
+SCR_ChimeraCharacter {
+ ID "520EC961A090B1EE"
+ components {
+  ActionsManagerComponent "{520EA1D2F659CE02}" {
+   additionalActions {
+    BCL_AssistCarryUserAction "{6BC1A77E0D2F4001}" {
+     ParentContextList {
+      "LowerTorso"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4002}" {
+      Name "Assist carry"
+     }
+     ActionTitle "Assist carry"
+     VisibilityRange 3
+     Duration 1.5
+     CanAggregate 1
+     "Sort Priority" 13
+    }
+   }
+  }
+ }
+}

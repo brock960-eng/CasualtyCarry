@@ -1,0 +1,9 @@
+MatPBRBasic {
+ SurfaceProperties "{13581C35484F3000}Common/Materials/Game/fabric.gamemat"
+ BCRMap "{6BC1A77E0D2F3490}Assets/CasualtyCarry/Litter/Data/Litter_Sleeve_BCR.edds"
+ NMOMap "{6BC1A77E0D2F3491}Assets/CasualtyCarry/Litter/Data/Litter_Sleeve_NMO.edds"
+ GlobalMapsUVTransform MatUVTransform "{6BC1A77E0D2F3209}" {
+  TilingU 4
+  TilingV 4
+ }
+}

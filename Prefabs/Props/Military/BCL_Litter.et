@@ -1,0 +1,126 @@
+GenericEntity {
+ ID "6BC1A77E0D2F2F03"
+ components {
+  MeshObject "{6BC1A77E0D2F6001}" {
+   Object "{6BC1A77E0D2F3001}Assets/CasualtyCarry/Litter/BCL_Litter.xob"
+  }
+  RigidBody "{6BC1A77E0D2F6002}" {
+   ModelGeometry 1
+   Static 1
+  }
+  Hierarchy "{6BC1A77E0D2F6003}" {
+  }
+  BCL_LitterComponent "{6BC1A77E0D2F6004}" {
+   m_AttachmentPoint PointInfo "{6BC1A77E0D2F6005}" {
+   }
+   m_bCarrierAllowJumping 0
+   m_bCarrierAllowCrouchStance 0
+  }
+  ActionsManagerComponent "{6BC1A77E0D2F6006}" {
+   ActionContexts {
+    UserActionContext "{6BC1A77E0D2F6007}" {
+     ContextName "front_left"
+     Position PointInfo "{6BC1A77E0D2F6008}" {
+      Offset -0.264 0.16 1.05
+     }
+     Radius 0.35
+    }
+    UserActionContext "{6BC1A77E0D2F6009}" {
+     ContextName "front_right"
+     Position PointInfo "{6BC1A77E0D2F600A}" {
+      Offset 0.264 0.16 1.05
+     }
+     Radius 0.35
+    }
+    UserActionContext "{6BC1A77E0D2F600B}" {
+     ContextName "rear_left"
+     Position PointInfo "{6BC1A77E0D2F600C}" {
+      Offset -0.264 0.16 -1.05
+     }
+     Radius 0.35
+    }
+    UserActionContext "{6BC1A77E0D2F600D}" {
+     ContextName "rear_right"
+     Position PointInfo "{6BC1A77E0D2F600E}" {
+      Offset 0.264 0.16 -1.05
+     }
+     Radius 0.35
+    }
+    UserActionContext "{6BC1A77E0D2F600F}" {
+     ContextName "bed"
+     Position PointInfo "{6BC1A77E0D2F6010}" {
+      Offset 0 0.2 0
+     }
+     Radius 0.6
+    }
+   }
+   additionalActions {
+    BCL_GrabLitterUserAction "{6BC1A77E0D2F6011}" {
+     ParentContextList {
+      "front_left" "front_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F6012}" {
+      Name "Grab litter (front)"
+     }
+     ActionTitle "Grab litter (front)"
+     VisibilityRange 3
+     Duration 0.6
+     "Sort Priority" 1
+    }
+    BCL_GrabLitterUserAction "{6BC1A77E0D2F6013}" {
+     ParentContextList {
+      "rear_left" "rear_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F6014}" {
+      Name "Grab litter (rear)"
+     }
+     ActionTitle "Grab litter (rear)"
+     VisibilityRange 3
+     Duration 0.6
+     "Sort Priority" 2
+     m_bFront 0
+    }
+    BCL_LoadLitterUserAction "{6BC1A77E0D2F6015}" {
+     ParentContextList {
+      "bed"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F6016}" {
+      Name "Place casualty on litter"
+     }
+     ActionTitle "Place casualty on litter"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 3
+    }
+    BCL_UnloadLitterUserAction "{6BC1A77E0D2F6017}" {
+     ParentContextList {
+      "bed"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F6018}" {
+      Name "Take casualty off litter"
+     }
+     ActionTitle "Take casualty off litter"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 4
+    }
+    BCL_FoldLitterUserAction "{6BC1A77E0D2F6019}" {
+     ParentContextList {
+      "bed"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F601A}" {
+      Name "Fold litter"
+     }
+     ActionTitle "Fold litter"
+     VisibilityRange 3
+     Duration 1
+     "Sort Priority" 5
+    }
+   }
+  }
+  RplComponent "{6BC1A77E0D2F601B}" {
+   "Rpl State Override" Runtime
+   AutoHierarchy 1
+  }
+ }
+}

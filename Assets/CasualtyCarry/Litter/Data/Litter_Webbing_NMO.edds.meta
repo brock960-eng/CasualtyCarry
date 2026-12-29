@@ -1,0 +1,18 @@
+MetaFileClass {
+ Name "{6BC1A77E0D2F3421}Assets/CasualtyCarry/Litter/Data/Litter_Webbing_NMO.edds"
+ Configurations {
+  PNGResourceClass PC {
+   Conversion ColorHQCompression
+  }
+  PNGResourceClass XBOX_ONE : PC {
+  }
+  PNGResourceClass XBOX_SERIES : PC {
+  }
+  PNGResourceClass PS4 : PC {
+  }
+  PNGResourceClass PS5 : PC {
+  }
+  PNGResourceClass HEADLESS : PC {
+  }
+ }
+}

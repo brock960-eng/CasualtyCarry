@@ -1,0 +1,230 @@
+[ComponentEditorProps(category: "GameScripted/CasualtyCarry", description: "Folded litter that is carried on the back in a weapon slot")]
+class BCL_FoldedLitterComponentClass : ScriptComponentClass
+{
+}
+
+//------------------------------------------------------------------------------------------------
+//! The folded litter fits the weapon slots on the back because it has a weapon component without any muzzle.
+//! This places the bundle properly there and keeps it from being drawn like a weapon.
+class BCL_FoldedLitterComponent : ScriptComponent
+{
+	// Size of the bundle. It is centered on its origin except that it lies on it.
+	protected static const float THICKNESS = 0.224;
+
+	// Upright on the back, beside a slung rifle
+	protected static const float BACK_SIDE = 0.075;
+	protected static const float BACK_HEIGHT = 1.32;
+	protected static const float BACK_DEPTH = 0.135;
+
+	// Across under the backpack
+	protected static const float PACK_MIN_DEPTH = 0.3;	//!< Flatter ones, such as shoulder bags, are not in the way
+	protected static const float PACK_OVERLAP = 0.045;
+	protected static const float PACK_INSET = 0.17;		//!< From the outside of the backpack to the middle of the bundle
+	protected static const float CLEAR_OF_BELT = 0.34;	//!< Behind the pouches of the belt
+
+	protected static const string SPINE_BONE = "Spine5";	//!< Carries the backpack
+	protected static const string LEFT_BONE = "LeftShoulderBlade";
+	protected static const string RIGHT_BONE = "RightShoulderBlade";
+
+	protected BaseWeaponManagerComponent m_WeaponManager;
+	protected SCR_CharacterInventoryStorageComponent m_Clothes;
+
+	//------------------------------------------------------------------------------------------------
+	static BCL_FoldedLitterComponent Get(IEntity entity)
+	{
+		if (!entity)
+			return null;
+
+		return BCL_FoldedLitterComponent.Cast(entity.FindComponent(BCL_FoldedLitterComponent));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Where the spine is while the character stands upright, relative to the character
+	protected static void GetRestingSpine(out vector mat[4])
+	{
+		mat[0] = "1 0 0";
+		mat[1] = "0 0.99509 -0.09896";
+		mat[2] = "0 0.09896 0.99509";
+		mat[3] = "0 1.19155 -0.02528";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Place of the bundle relative to an upright character
+	protected static void GetPlace(IEntity backpack, bool left, out vector mat[4])
+	{
+		vector mins, maxs;
+		if (backpack)
+			backpack.GetBounds(mins, maxs);
+
+		if (-mins[2] > PACK_MIN_DEPTH)
+		{
+			mat[0] = "0 0 -1";
+			mat[1] = "0 1 0";
+			mat[2] = "1 0 0";
+			mat[3] = Vector((mins[0] + maxs[0]) * 0.5, mins[1] - THICKNESS + PACK_OVERLAP, Math.Min(mins[2] + PACK_INSET, -CLEAR_OF_BELT));
+			return;
+		}
+
+		mat[0] = "1 0 0";
+		mat[1] = "0 0 -1";
+		mat[2] = "0 1 0";
+		mat[3] = Vector(BACK_SIDE, BACK_HEIGHT, -BACK_DEPTH);
+		if (left)
+			mat[3][0] = -BACK_SIDE;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void OnSlung(notnull IEntity character)
+	{
+		OnUnslung();
+		ChimeraCharacter soldier = ChimeraCharacter.Cast(character);
+		if (!soldier)
+			return;
+
+		m_Clothes = SCR_CharacterInventoryStorageComponent.Cast(soldier.FindComponent(SCR_CharacterInventoryStorageComponent));
+		m_WeaponManager = soldier.GetWeaponManager();
+		if (m_WeaponManager)
+			m_WeaponManager.m_OnWeaponChangeCompleteInvoker.Insert(OnWeaponChanged);
+
+		SetEventMask(GetOwner(), EntityEvent.FRAME);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void OnUnslung()
+	{
+		if (m_WeaponManager)
+			m_WeaponManager.m_OnWeaponChangeCompleteInvoker.Remove(OnWeaponChanged);
+
+		m_WeaponManager = null;
+		m_Clothes = null;
+		ClearEventMask(GetOwner(), EntityEvent.FRAME);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The game puts it where a weapon would hang, again after each change of weapons or backpacks
+	override protected void EOnFrame(IEntity owner, float timeSlice)
+	{
+		IEntity character = owner.GetParent();
+		if (!character || !m_Clothes)
+			return;
+
+		Animation animation = character.GetAnimation();
+		bool left = owner.GetPivot() == animation.GetBoneIndex(LEFT_BONE);
+		if (!left && owner.GetPivot() != animation.GetBoneIndex(RIGHT_BONE))
+			return;
+
+		// It hangs on a shoulder blade, but has to move with the spine like the backpack
+		vector place[4], resting[4], onSpine[4], spine[4], shoulder[4], posed[4], local[4], current[4];
+		GetPlace(m_Clothes.GetClothFromArea(LoadoutBackpackArea), left, place);
+		GetRestingSpine(resting);
+		Math3D.MatrixInvMultiply4(resting, place, onSpine);
+		animation.GetBoneMatrix(animation.GetBoneIndex(SPINE_BONE), spine);
+		animation.GetBoneMatrix(owner.GetPivot(), shoulder);
+		Math3D.MatrixMultiply4(spine, onSpine, posed);
+		Math3D.MatrixInvMultiply4(shoulder, posed, local);
+		owner.GetLocalTransform(current);
+		if (vector.DistanceSq(current[3], local[3]) > 0.000001 || vector.Dot(current[2], local[2]) < 0.99999)
+			owner.SetLocalTransform(local);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Nothing to aim or fire, back it goes
+	protected void OnWeaponChanged(BaseWeaponComponent weapon)
+	{
+		WeaponSlotComponent slot = WeaponSlotComponent.Cast(weapon);
+		if (!slot || slot.GetWeaponEntity() != GetOwner())
+			return;
+
+		ChimeraCharacter character = ChimeraCharacter.Cast(m_WeaponManager.GetOwner());
+		RplComponent rpl = RplComponent.Cast(character.FindComponent(RplComponent));
+		if (!rpl || rpl.IsOwner())
+			GetGame().GetCallqueue().CallLater(PutAway, 0, false, character);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void PutAway(ChimeraCharacter character)
+	{
+		if (character && character.GetCharacterController())
+			character.GetCharacterController().SelectWeapon(null);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnDelete(IEntity owner)
+	{
+		OnUnslung();
+		super.OnDelete(owner);
+	}
+}
+
+//------------------------------------------------------------------------------------------------
+modded class EquipedWeaponStorageComponent
+{
+	//------------------------------------------------------------------------------------------------
+	override protected void OnAddedToSlot(IEntity item, int slotID)
+	{
+		super.OnAddedToSlot(item, slotID);
+		BCL_FoldedLitterComponent litter = BCL_FoldedLitterComponent.Get(item);
+		if (litter)
+			litter.OnSlung(GetOwner());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnRemovedFromSlot(IEntity item, int slotID)
+	{
+		super.OnRemovedFromSlot(item, slotID);
+		BCL_FoldedLitterComponent litter = BCL_FoldedLitterComponent.Get(item);
+		if (litter)
+			litter.OnUnslung();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool BCL_HasRoom(notnull IEntity item)
+	{
+		for (int i = 0, count = GetSlotsCount(); i < count; i++)
+		{
+			if (!Get(i) && CanStoreItem(item, i))
+				return true;
+		}
+
+		return false;
+	}
+}
+
+//------------------------------------------------------------------------------------------------
+modded class SCR_CharacterInventoryStorageComponent
+{
+	//------------------------------------------------------------------------------------------------
+	//! No number key for something that cannot be held
+	override int StoreItemToQuickSlot(notnull IEntity pItem, int iSlotIndex = -1, bool isForced = false)
+	{
+		if (BCL_FoldedLitterComponent.Get(pItem))
+			return -1;
+
+		return super.StoreItemToQuickSlot(pItem, iSlotIndex, isForced);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Equipping means slinging it on the back
+	override bool CanEquipItem_Inventory(notnull IEntity item)
+	{
+		if (BCL_FoldedLitterComponent.Get(item))
+		{
+			EquipedWeaponStorageComponent storage = EquipedWeaponStorageComponent.Cast(GetOwner().FindComponent(EquipedWeaponStorageComponent));
+			return storage && !storage.Contains(item) && storage.BCL_HasRoom(item);
+		}
+
+		return super.CanEquipItem_Inventory(item);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override bool UseItem(notnull IEntity item, ESlotFunction slotFunction = ESlotFunction.TYPE_GENERIC, SCR_EUseContext context = SCR_EUseContext.FROM_QUICKSLOT)
+	{
+		if (BCL_FoldedLitterComponent.Get(item))
+		{
+			SCR_InventoryStorageManagerComponent manager = SCR_InventoryStorageManagerComponent.Cast(GetOwner().FindComponent(SCR_InventoryStorageManagerComponent));
+			return manager && CanEquipItem_Inventory(item) && manager.TryMoveItemToStorage(item, GetWeaponStorage());
+		}
+
+		return super.UseItem(item, slotFunction, context);
+	}
+}

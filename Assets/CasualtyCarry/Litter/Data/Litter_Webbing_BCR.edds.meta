@@ -1,0 +1,19 @@
+MetaFileClass {
+ Name "{6BC1A77E0D2F3420}Assets/CasualtyCarry/Litter/Data/Litter_Webbing_BCR.edds"
+ Configurations {
+  PNGResourceClass PC {
+   Conversion ColorHQCompression
+   ColorSpace ToSRGB
+  }
+  PNGResourceClass XBOX_ONE : PC {
+  }
+  PNGResourceClass XBOX_SERIES : PC {
+  }
+  PNGResourceClass PS4 : PC {
+  }
+  PNGResourceClass PS5 : PC {
+  }
+  PNGResourceClass HEADLESS : PC {
+  }
+ }
+}

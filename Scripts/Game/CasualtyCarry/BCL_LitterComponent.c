@@ -1,0 +1,1481 @@
+//------------------------------------------------------------------------------------------------
+class BCL_LitterComponentClass : ACE_CarriableEntityComponentClass
+{
+}
+
+//------------------------------------------------------------------------------------------------
+//! Unfolded litter. Front is +Z, where the feet of the casualty are: litters are carried feet first.
+//! The first person on a front handle leads and steers. It leaves the ground once both ends are manned.
+//! When one end lets go on the way, whoever is left at the other end drags it.
+//! One person at an end walks between the poles, two walk outside of them.
+class BCL_LitterComponent : ACE_CarriableEntityComponent
+{
+	[Attribute("{6BC1A77E0D2F2004}Prefabs/Items/Equipment/BCL_LitterFolded.et", UIWidgets.ResourceNamePicker, desc: "Item it folds into", params: "et")]
+	protected ResourceName m_sFoldedPrefab;
+
+	[Attribute("{6BC1A77E0D2F3004}Assets/CasualtyCarry/Litter/BCL_LitterRig.xob", UIWidgets.ResourceNamePicker, desc: "Skinned copy of the litter, shown while it is unfolded or folded", params: "xob")]
+	protected ResourceName m_sFoldingModel;
+
+	[RplProp()]
+	protected vector m_vRestPosition;
+	[RplProp()]
+	protected float m_fRestYaw;
+	[RplProp()]
+	protected bool m_bDragging;		//!< Nobody at the trailing end, which slides over the ground
+	[RplProp()]
+	protected bool m_bReversed;		//!< The leader is at the rear end. Slots count from the leader.
+	[RplProp(onRplName: "OnSuccessorChanged")]
+	protected RplId m_iSuccessorID;
+	[RplProp(onRplName: "OnFoldingChanged")]
+	protected int m_iFolding;				//!< 1 unfolding, -1 folding, 0 open
+	[RplProp()]
+	protected vector m_vBundlePosition;	//!< Of the folded item
+	[RplProp()]
+	protected vector m_vBundleAngles;
+
+	[RplProp(onRplName: "OnLoadingChanged")]
+	protected float m_fLoadingWalk;		//!< Time the loader needs to get in place, 0 when nobody is loaded
+
+	protected ref BCL_LitterLoading m_Loading;
+	protected SCR_ChimeraCharacter m_PendingLoader;
+	protected ref BCL_LitterFolding m_Folding;
+	protected float m_fFoldingTime;
+
+	protected SCR_ChimeraCharacter m_pSuccessor;	//!< Still in their seat, takes over from a leader who let go
+	protected float m_fSuccessorTime;
+	protected bool m_bSuccessorLeaving;	//!< Authority: on the way out of the seat
+	protected bool m_bAppliedReversed;
+	protected float m_fTurn = 1;		//!< 0 facing the litter, 1 facing away from it
+	protected vector m_vHoldPosition;	//!< Where the successor stands
+	protected vector m_vLeaderShift;
+	protected float m_fTakeoverTime = WEAPON_GRACE_S;	//!< Since the successor became the carrier
+	protected float m_fHolsterDelay;
+	protected float m_fDrag;			//!< 0 trailing end carried, 1 on the ground
+
+	protected vector m_vAppliedRestPosition;
+	protected float m_fAppliedRestYaw = -1;
+	protected vector m_aRest[4];
+	protected float m_fLift;	//!< 0 on the ground, 1 carried
+	protected bool m_bManned;
+	protected ref array<float> m_aLateral = {0, 0, 0, 0};	//!< Sideways position of each bearer
+	protected ref array<IEntity> m_aHiddenPacks = {};
+	protected SCR_ChimeraCharacter m_PendingCasualty;
+	protected float m_fPendingTime;
+	protected IEntity m_Lying;			//!< Casualty who gets lifted onto the litter or lies on it
+	protected IEntity m_LiftedOff;		//!< Casualty who gets lifted off
+	protected ref BCL_CharacterRig m_LiftedOffRig;
+	protected vector m_aLiftedOffFrom[4];
+	protected vector m_aLiftedOffTo[4];
+	protected float m_fLiftedOffTime;
+
+	static const int SLOT_FRONT_LEADER = 0;
+	static const int SLOT_REAR = 1;
+	static const int SLOT_FRONT_SECOND = 2;
+	static const int SLOT_REAR_SECOND = 3;
+	static const float CASUALTY_SEARCH_RADIUS = 3;
+
+	protected static const float POLE_HEIGHT = 0.135;		//!< Of the model, on the ground
+	protected static const float POLE_OFFSET = 0.264;
+	protected static const float CARRY_HEIGHT = 0.8;		//!< Of the poles
+	protected static const float GRIP_DISTANCE = 1.075;
+	protected static const float BEARER_DISTANCE = 1.11;
+	protected static const float REAR_BEARER_DISTANCE = 1.24;	//!< The handles end in front of the thighs
+	protected static const float PAIR_OFFSET = 0.56;		//!< Of a bearer outside of the poles
+	protected static const float LEAN_PAIR = 4;			//!< Degrees away from the litter
+	protected static const float LEAN_FORWARD = 3;
+	protected static const float SHOULDER_DROP = 5;
+	protected static const float MUZZLE_CLEARANCE = 0.16;	//!< Of a held rifle above the ground
+	protected static const float MAX_SLOPE = 0.9;
+	protected static const float GROUND_SEARCH_LIFT = 0.5;
+	protected static const float PACK_BEHIND = 0.12;
+	protected static const float LIFT_TIME_S = 1.5;
+	protected static const float DROP_TIME_S = 0.5;
+	protected static const float CROUCH_SHARE = 0.4;	//!< Part of the lift spent reaching for the handles
+	protected static const float DRAG_HEIGHT = 0.78;		//!< Of the poles in the hands
+	protected static const float DRAG_GRIP_BEHIND = 0.1;
+	protected static const float DRAG_LENGTH = 2.076;	//!< On the ground, from the hands to the ends of the poles
+	protected static const float POLE_RADIUS = 0.02;
+	protected static const float LEAN_DRAG = 9;
+	protected static const float DRAG_DROP_TIME_S = 0.45;
+	protected static const float DRAG_RAISE_TIME_S = 1.1;
+	protected static const float TURN_TIME_S = 1.1;
+	protected static const float SUCCESSOR_TIMEOUT_S = 5;
+	protected static const float WEAPON_GRACE_S = 3;
+	protected static const float HOLSTER_INTERVAL_S = 0.4;
+	protected static const float LOAD_TIMEOUT_S = 8;
+	protected static const float CASUALTY_LIFT_TIME_S = 1.1;	//!< Onto the litter or off it
+	protected static const float CASUALTY_LIFT_HEIGHT = 0.25;
+	protected static const float CASUALTY_MAX_DISTANCE = 4;
+	protected static const float LIFT_OFF_TIMEOUT_S = 2.5;
+	protected static const float LYING_HIPS_HEIGHT = 0.245;		//!< Above the origin of the pose
+
+	//------------------------------------------------------------------------------------------------
+	override void OnPostInit(IEntity owner)
+	{
+		super.OnPostInit(owner);
+		if (!GetGame().InPlayMode())
+			return;
+
+		m_fCarrierSpeedLimit = 0;
+		if (!Replication.IsClient())
+			StoreRestTransform();
+
+		SetEventMask(owner, EntityEvent.POSTFRAME);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	static BCL_LitterComponent Get(IEntity entity)
+	{
+		if (!entity)
+			return null;
+
+		return BCL_LitterComponent.Cast(entity.FindComponent(BCL_LitterComponent));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	SCR_ChimeraCharacter GetCasualty()
+	{
+		BCL_FollowerCompartment follower = BCL_GetFollower(BCL_SLOT_CASUALTY);
+		if (!follower)
+			return null;
+
+		return follower.GetPerformer();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool IsOccupied()
+	{
+		return BCL_GetFollower(BCL_SLOT_CASUALTY) || m_PendingCasualty;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The carrier, or whoever is about to take over from them
+	protected SCR_ChimeraCharacter GetLeader()
+	{
+		if (m_pCarrier)
+			return m_pCarrier;
+
+		return m_pSuccessor;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool IsDragged()
+	{
+		return m_bDragging;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected int GetSlotOf(notnull BCL_FollowerCompartment follower)
+	{
+		SCR_ChimeraCharacter performer = follower.GetPerformer();
+		if (performer && performer == GetLeader())
+			return SLOT_FRONT_LEADER;
+
+		return follower.GetSlot();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override BCL_FollowerCompartment BCL_GetFollower(int slot)
+	{
+		foreach (BCL_FollowerCompartment follower : m_aBCL_Followers)
+		{
+			if (follower && GetSlotOf(follower) == slot)
+				return follower;
+		}
+
+		return null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! On the ground with nobody at the handles
+	bool IsIdle()
+	{
+		return BCL_GetBearerCount() == 0 && m_fLift <= 0 && m_iFolding == 0 && m_fLoadingWalk <= 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Free place at one end, -1 if there is none
+	int GetFreeSlot(bool front)
+	{
+		if (m_iFolding != 0 || m_fLoadingWalk > 0)
+			return -1;
+
+		if (front != m_bReversed)
+		{
+			if (!GetLeader())
+				return SLOT_FRONT_LEADER;
+
+			if (!BCL_GetFollower(SLOT_FRONT_SECOND))
+				return SLOT_FRONT_SECOND;
+
+			return -1;
+		}
+
+		if (!BCL_GetFollower(SLOT_REAR))
+			return SLOT_REAR;
+
+		if (!BCL_GetFollower(SLOT_REAR_SECOND))
+			return SLOT_REAR_SECOND;
+
+		return -1;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: take a handle at one end
+	void Grab(notnull SCR_ChimeraCharacter user, bool front)
+	{
+		int slot = GetFreeSlot(front);
+		if (slot < 0)
+			return;
+
+		if (slot == SLOT_FRONT_LEADER)
+			Carry(user);
+		else
+			BCL_FollowerCompartment.Create(ACE_EAnimationHelperID.BCL_BEARER, user, this, slot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: put a casualty on the litter. If they are being carried, their carrier puts them down first.
+	//! \param[in] loader who rolls them, may be null
+	void Load(notnull SCR_ChimeraCharacter casualty, SCR_ChimeraCharacter loader = null)
+	{
+		if (IsOccupied())
+			return;
+
+		m_PendingCasualty = casualty;
+		m_PendingLoader = loader;
+		m_fPendingTime = 0;
+		ACE_CarriableEntityComponent carry = ACE_CarriableEntityComponent.GetCarriableEntity(casualty);
+		if (carry)
+			carry.Release();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority
+	void Unload()
+	{
+		BCL_FollowerCompartment follower = BCL_GetFollower(BCL_SLOT_CASUALTY);
+		if (follower)
+			follower.Leave();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority
+	void Fold()
+	{
+		if (!IsIdle() || IsOccupied())
+			return;
+
+		vector transform[4];
+		GetOwner().GetWorldTransform(transform);
+		StartFolding(-1, transform);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: open up from the folded item
+	void Unfold(vector item[4])
+	{
+		StartFolding(1, item);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void StartFolding(int direction, vector bundle[4])
+	{
+		m_vBundlePosition = bundle[3];
+		m_vBundleAngles = Math3D.MatrixToAngles(bundle);
+		m_iFolding = direction;
+		OnFoldingChanged();
+		Replication.BumpMe();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnFoldingChanged()
+	{
+		m_fFoldingTime = 0;
+		m_Folding = null;
+		if (m_iFolding != 0 && !System.IsConsoleApp())
+			m_Folding = new BCL_LitterFolding(GetOwner(), m_sFoldingModel);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateFolding(float timeSlice)
+	{
+		if (m_iFolding == 0)
+			return;
+
+		m_fFoldingTime += timeSlice;
+		if (m_Folding)
+		{
+			vector item[4], litter[4], bundle[4];
+			Math3D.AnglesToMatrix(m_vBundleAngles, item);
+			item[3] = m_vBundlePosition;
+			GetOwner().GetWorldTransform(litter);
+			Math3D.MatrixInvMultiply4(litter, item, bundle);
+			float progress = Math.Clamp(m_fFoldingTime / BCL_LitterFolding.DURATION_S, 0, 1);
+			if (m_iFolding < 0)
+				progress = 1 - progress;
+
+			m_Folding.Update(progress, bundle);
+		}
+
+		if (m_fFoldingTime < BCL_LitterFolding.DURATION_S || Replication.IsClient())
+			return;
+
+		if (m_iFolding > 0)
+		{
+			m_iFolding = 0;
+			OnFoldingChanged();
+			Replication.BumpMe();
+			return;
+		}
+
+		EntitySpawnParams params = new EntitySpawnParams();
+		params.TransformMode = ETransformMode.WORLD;
+		GetOwner().GetWorldTransform(params.Transform);
+		if (GetGame().SpawnEntityPrefab(Resource.Load(m_sFoldedPrefab), GetOwner().GetWorld(), params))
+			RplComponent.DeleteRplEntity(GetOwner(), false);
+
+		m_fFoldingTime = -999;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: wait until the casualty is free to be moved
+	protected void UpdatePendingCasualty(float timeSlice)
+	{
+		if (!m_PendingCasualty)
+			return;
+
+		m_fPendingTime += timeSlice;
+		if (m_fPendingTime > LOAD_TIMEOUT_S)
+		{
+			m_PendingCasualty = null;
+			return;
+		}
+
+		if (m_PendingCasualty.GetParent() || m_PendingCasualty.IsInVehicle())
+			return;
+
+		CharacterAnimationComponent animation = m_PendingCasualty.GetCharacterController().GetAnimationComponent();
+		if (animation && animation.IsRagdollActive())
+			return;
+
+		// The litter ends up where they lie now
+		vector litter[4], body[4];
+		GetOwner().GetWorldTransform(litter);
+		if (!GetLyingFrame(m_PendingCasualty, body))
+			Math3D.MatrixCopy(litter, body);
+
+		if (!BCL_FollowerCompartment.Create(ACE_EAnimationHelperID.BCL_LITTER_PATIENT, m_PendingCasualty, this, BCL_SLOT_CASUALTY))
+			return;
+
+		string reason;
+		if (m_PendingLoader && !BCL_AssistCarryUserAction.BCL_CanTakeHold(m_PendingLoader, reason))
+			m_PendingLoader = null;
+
+		m_vRestPosition = body[3];
+		m_vRestPosition[1] = litter[3][1];
+		m_fRestYaw = body[2].ToYaw();
+		m_fLoadingWalk = BCL_LitterLoading.GetWalkTime(m_PendingLoader, litter, body);
+		OnLoadingChanged();
+		Replication.BumpMe();
+		if (m_PendingLoader)
+			BCL_FollowerCompartment.Create(ACE_EAnimationHelperID.BCL_BEARER, m_PendingLoader, this, BCL_SLOT_LOADER);
+
+		m_PendingCasualty = null;
+		m_PendingLoader = null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnLoadingChanged()
+	{
+		// Everybody plays it to the end on their own
+		if (m_fLoadingWalk <= 0)
+			return;
+
+		vector litter[4];
+		GetOwner().GetWorldTransform(litter);
+		UpdateRestTransform();
+		m_Loading = new BCL_LitterLoading(litter, m_aRest, m_fLoadingWalk);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateLoading(float timeSlice)
+	{
+		if (!m_Loading)
+			return;
+
+		m_Loading.Update(timeSlice);
+		SCR_ChimeraCharacter casualty = GetCasualty();
+		if (casualty && !m_Loading.HasStarted())
+		{
+			if (casualty == m_LiftedOff)
+				FinishLiftOff();
+
+			vector body[4];
+			if (!GetLyingFrame(casualty, body))
+				Math3D.MatrixCopy(m_aRest, body);
+
+			m_Loading.Start(body);
+		}
+
+		BCL_FollowerCompartment loader = BCL_GetFollower(BCL_SLOT_LOADER);
+		if (loader && loader.GetPerformer())
+			m_Loading.SetLoader(loader.GetPerformer(), m_aRest);
+
+		// The casualty may be gone before they were loaded
+		bool lost = !Replication.IsClient() && !BCL_GetFollower(BCL_SLOT_CASUALTY);
+		if (!lost && !m_Loading.IsDone())
+			return;
+
+		m_Loading = null;
+		if (Replication.IsClient())
+			return;
+
+		m_fLoadingWalk = 0;
+		Replication.BumpMe();
+		if (loader)
+			loader.Leave();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void BCL_OnFollowersChanged()
+	{
+		UpdateManned();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnCarrierChanged()
+	{
+		if (!Replication.IsClient() && !Replication.FindItem(m_iCarrierID) && !ChooseSuccessor())
+		{
+			BCL_DismissBearers();
+			m_bReversed = false;
+		}
+
+		if (m_pCarrier)
+			BCL_ReleaseRig(m_pCarrier);
+
+		// Stay in place when changing hands
+		vector transform[4];
+		GetOwner().GetWorldTransform(transform);
+		FreeSeatOf(Replication.FindItem(m_iCarrierID));
+		super.OnCarrierChanged();
+		if (m_pCarrier)
+		{
+			BCL_PlaceOn(m_pCarrier, GetOwner(), transform);
+			m_vLeaderShift = vector.Zero;
+			if (m_pCarrier == m_pSuccessor)
+			{
+				m_vLeaderShift = m_vHoldPosition - m_pCarrier.GetOrigin();
+				m_fTakeoverTime = 0;
+			}
+			else
+				m_bAppliedReversed = m_bReversed;
+
+			m_pSuccessor = null;
+		}
+		else
+		{
+			GetOwner().SetWorldTransform(transform);
+			ApplySuccessor();
+		}
+
+		UpdateManned();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! On other machines the new carrier may still be on the way out of a seat that is attached to the litter.
+	//! The litter gets attached to them, the game does not survive a circle of parents.
+	protected void FreeSeatOf(Managed carrier)
+	{
+		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(carrier);
+		if (!character)
+			return;
+
+		foreach (BCL_FollowerCompartment follower : m_aBCL_Followers)
+		{
+			if (follower && follower.GetPerformer() == character && follower.GetParent() == GetOwner())
+				GetOwner().RemoveChild(follower, true);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: somebody else keeps hold of the litter when the leader lets go
+	protected bool ChooseSuccessor()
+	{
+		m_iSuccessorID = RplId.Invalid();
+		m_bSuccessorLeaving = false;
+		if (!m_bManned || m_fLift < CROUCH_SHARE)
+			return false;
+
+		array<int> slots = {SLOT_FRONT_SECOND, SLOT_REAR_SECOND, SLOT_REAR};
+		foreach (int slot : slots)
+		{
+			BCL_FollowerCompartment follower = BCL_GetFollower(slot);
+			if (!follower || !follower.CanLetGo() || follower.GetPerformer().GetParent() != follower)
+				continue;
+
+			m_iSuccessorID = Replication.FindItemId(follower.GetPerformer());
+			if (slot == SLOT_FRONT_SECOND)
+				return true;
+
+			// The rear end becomes the leading one
+			BCL_FollowerCompartment second = BCL_GetFollower(SLOT_REAR);
+			BCL_FollowerCompartment late = BCL_GetFollower(SLOT_FRONT_SECOND);
+			if (second && second != follower)
+				second.SetSlot(SLOT_FRONT_SECOND);
+
+			if (late)
+				late.SetSlot(SLOT_REAR);
+
+			m_bReversed = !m_bReversed;
+			return true;
+		}
+
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnSuccessorChanged()
+	{
+		if (m_iSuccessorID.IsValid())
+		{
+			ApplySuccessor();
+			UpdateManned();
+		}
+		else if (m_pSuccessor && !Replication.FindItem(m_iCarrierID))
+		{
+			SCR_ChimeraCharacter previous = m_pSuccessor;
+			m_pSuccessor = null;
+			BCL_ReleaseRig(previous);
+			UpdateManned();
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Hold the litter where it is until the successor has turned round and left their seat
+	protected void ApplySuccessor()
+	{
+		SCR_ChimeraCharacter successor;
+		if (m_iSuccessorID.IsValid())
+			successor = SCR_ChimeraCharacter.Cast(Replication.FindItem(m_iSuccessorID));
+
+		if (!successor || successor == m_pSuccessor)
+			return;
+
+		int slot = SLOT_REAR;
+		foreach (BCL_FollowerCompartment follower : m_aBCL_Followers)
+		{
+			if (follower && follower.GetPerformer() == successor)
+				slot = follower.GetSlot();
+		}
+
+		m_pSuccessor = successor;
+		m_fSuccessorTime = 0;
+		if (m_bReversed != m_bAppliedReversed)
+		{
+			m_bAppliedReversed = m_bReversed;
+			m_fTurn = 0;
+			m_aLateral[SLOT_FRONT_LEADER] = -m_aLateral[slot];
+			m_aLateral[SLOT_FRONT_SECOND] = -m_aLateral[SLOT_REAR];
+		}
+		else
+		{
+			m_aLateral[SLOT_FRONT_LEADER] = m_aLateral[slot];
+		}
+
+		vector litter[4];
+		GetOwner().GetWorldTransform(litter);
+		SetHeading(litter);
+		vector right = Vector(m_vBCL_Heading[2], 0, -m_vBCL_Heading[0]);
+		m_vHoldPosition = litter[3] + m_vBCL_Heading * BEARER_DISTANCE + right * m_aLateral[SLOT_FRONT_LEADER];
+		m_vHoldPosition[1] = BCL_Ground.GetHeight(m_vHoldPosition, successor);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SetHeading(vector litter[4])
+	{
+		m_vBCL_Heading = litter[2];
+		if (m_bReversed)
+			m_vBCL_Heading = -m_vBCL_Heading;
+
+		m_vBCL_Heading[1] = 0;
+		m_vBCL_Heading.Normalize();
+		m_bBCL_HasHeading = true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateSuccessor(float timeSlice)
+	{
+		m_fTurn = Math.Min(m_fTurn + timeSlice / TURN_TIME_S, 1);
+		m_fTakeoverTime += timeSlice;
+		HolsterWeapon(timeSlice);
+		if (m_pCarrier || !m_iSuccessorID.IsValid())
+			return;
+
+		m_fSuccessorTime += timeSlice;
+		if (Replication.IsClient())
+			return;
+
+		if (!m_pSuccessor || m_fSuccessorTime > SUCCESSOR_TIMEOUT_S || m_pSuccessor.GetCharacterController().GetLifeState() != ECharacterLifeState.ALIVE)
+		{
+			LoseSuccessor();
+			return;
+		}
+
+		BCL_FollowerCompartment follower = BCL_GetFollower(SLOT_FRONT_LEADER);
+		if (!m_bSuccessorLeaving)
+		{
+			if (m_fTurn < 1)
+				return;
+
+			m_bSuccessorLeaving = true;
+			if (follower)
+				follower.Terminate();
+
+			return;
+		}
+
+		if (follower || m_pSuccessor.GetParent() || m_pSuccessor.IsInVehicle())
+			return;
+
+		m_iSuccessorID = RplId.Invalid();
+		Carry(m_pSuccessor);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The game draws the weapon again when somebody leaves a seat. That is not a wish to let go.
+	override protected void OnCarrierWeaponSelected(BaseWeaponComponent newWeaponSlot)
+	{
+		if (!newWeaponSlot || m_fTakeoverTime >= WEAPON_GRACE_S)
+			super.OnCarrierWeaponSelected(newWeaponSlot);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Until it stays on the back
+	protected void HolsterWeapon(float timeSlice)
+	{
+		if (!m_pCarrier || m_fTakeoverTime >= WEAPON_GRACE_S || !m_pCarrier.GetRplComponent().IsOwner())
+			return;
+
+		m_fHolsterDelay -= timeSlice;
+		BaseWeaponManagerComponent weaponManager = m_pCarrier.GetWeaponManager();
+		if (m_fHolsterDelay > 0 || !weaponManager || !weaponManager.GetCurrentWeapon())
+			return;
+
+		m_fHolsterDelay = HOLSTER_INTERVAL_S;
+		SCR_CharacterControllerComponent.Cast(m_pCarrier.GetCharacterController()).SelectWeapon(null);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: they let go or got shot before they took over
+	protected void LoseSuccessor()
+	{
+		SCR_ChimeraCharacter previous = m_pSuccessor;
+		m_pSuccessor = null;
+		BCL_ReleaseRig(previous);
+		if (ChooseSuccessor())
+		{
+			ApplySuccessor();
+		}
+		else
+		{
+			BCL_DismissBearers();
+			m_bReversed = false;
+		}
+
+		UpdateManned();
+		Replication.BumpMe();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected bool BCL_KeepsPose(IEntity character)
+	{
+		return character && character == GetLeader();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateManned()
+	{
+		bool led = GetLeader() != null;
+		bool trailing = BCL_GetFollower(SLOT_REAR) || BCL_GetFollower(SLOT_REAR_SECOND);
+
+		// Clients do not wait for the server to tell them, the litter would sink for a moment
+		bool dragging = led && !trailing && (m_bDragging || (m_bManned && m_fLift >= CROUCH_SHARE));
+		if (dragging != m_bDragging)
+		{
+			m_bDragging = dragging;
+			if (!Replication.IsClient())
+				Replication.BumpMe();
+		}
+
+		bool manned = led && (trailing || dragging);
+		if (manned == m_bManned)
+			return;
+
+		m_bManned = manned;
+		if (manned)
+		{
+			vector transform[4];
+			GetOwner().GetWorldTransform(transform);
+			SetHeading(transform);
+		}
+		else
+		{
+			StoreRestTransform();
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Remember the current place as the one to put the litter down at
+	protected void StoreRestTransform()
+	{
+		vector transform[4];
+		GetOwner().GetWorldTransform(transform);
+		m_vRestPosition = transform[3];
+		m_fRestYaw = transform[2].ToYaw();
+		if (!Replication.IsClient())
+			Replication.BumpMe();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Put the four feet on the ground
+	protected void UpdateRestTransform()
+	{
+		if (m_vAppliedRestPosition == m_vRestPosition && m_fAppliedRestYaw == m_fRestYaw)
+			return;
+
+		m_vAppliedRestPosition = m_vRestPosition;
+		m_fAppliedRestYaw = m_fRestYaw;
+		vector forward = Vector(m_fRestYaw, 0, 0).AnglesToVector();
+		vector right = Vector(forward[2], 0, -forward[0]);
+		vector front = GroundBelow(m_vRestPosition + forward * 0.72);
+		vector rear = GroundBelow(m_vRestPosition - forward * 0.72);
+		vector rightSide = GroundBelow(m_vRestPosition + right * POLE_OFFSET);
+		vector leftSide = GroundBelow(m_vRestPosition - right * POLE_OFFSET);
+		vector slopeForward = (front - rear).Normalized();
+		vector up = BCL_CharacterRig.Cross(slopeForward, (rightSide - leftSide).Normalized());
+		if (up[1] < 0.6)
+			up = vector.Up;
+
+		BCL_CharacterRig.MatrixFromUpAndForward(up, slopeForward, m_aRest);
+		m_aRest[3] = (front + rear) * 0.5;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected vector GroundBelow(vector position)
+	{
+		position[1] = BCL_Ground.GetHeight(position, GetOwner(), GROUND_SEARCH_LIFT);
+		return position;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static float Smooth(float value)
+	{
+		value = Math.Clamp(value, 0, 1);
+		return value * value * (3 - 2 * value);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Sideways place of a bearer, seen from the middle of the litter
+	protected void UpdateLateral(float timeSlice)
+	{
+		bool pairFront = BCL_GetFollower(SLOT_FRONT_SECOND);
+		bool pairRear = BCL_GetFollower(SLOT_REAR) && BCL_GetFollower(SLOT_REAR_SECOND);
+		for (int slot; slot < 4; slot++)
+		{
+			bool front = slot % 2 == 0;
+			float target;
+			if ((front && pairFront) || (!front && pairRear))
+			{
+				target = PAIR_OFFSET;
+				if (slot < 2)
+					target = -PAIR_OFFSET;
+			}
+
+			// New arrivals start at their own side
+			if (slot > 0 && !BCL_GetFollower(slot))
+				m_aLateral[slot] = target;
+			else
+				m_aLateral[slot] = Math.Lerp(m_aLateral[slot], target, Math.Clamp(timeSlice * 4, 0, 1));
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Position of the leader and heading of the litter
+	protected void GetLeaderFrame(float timeSlice, out vector frame[4])
+	{
+		if (!m_pCarrier)
+		{
+			BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, m_vBCL_Heading, frame);
+			frame[3] = m_vHoldPosition;
+			return;
+		}
+
+		BCL_GetCarryFrame(timeSlice, frame);
+		m_vLeaderShift = m_vLeaderShift * (1 - Math.Clamp(timeSlice * 5, 0, 1));
+		frame[3] = frame[3] + m_vLeaderShift;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Handles in the hands of the leader, the other ends of the poles on the ground
+	protected void GetDraggedTransform(vector frame[4], out vector transform[4])
+	{
+		float base = frame[3][1];
+		vector grip = frame[3] - frame[0] * m_aLateral[SLOT_FRONT_LEADER] - frame[2] * DRAG_GRIP_BEHIND + vector.Up * DRAG_HEIGHT;
+		vector tip = grip - frame[2] * DRAG_LENGTH;
+		tip[1] = base;
+		tip[1] = base + POLE_RADIUS + Math.Clamp(BCL_Ground.GetHeight(tip, GetLeader(), GROUND_SEARCH_LIFT) - base, -MAX_SLOPE, MAX_SLOPE);
+		vector forward = (grip - tip).Normalized();
+		vector up = BCL_CharacterRig.Cross(forward, frame[0]).Normalized();
+		BCL_CharacterRig.MatrixFromUpAndForward(up, forward, transform);
+		transform[3] = grip - forward * GRIP_DISTANCE - up * POLE_HEIGHT;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GetCarriedTransform(vector frame[4], out vector transform[4])
+	{
+		vector leaderPos = frame[3];
+		vector front = leaderPos - frame[0] * m_aLateral[SLOT_FRONT_LEADER];
+		vector rear = front - frame[2] * (2 * BEARER_DISTANCE);
+		rear[1] = leaderPos[1] + Math.Clamp(BCL_Ground.GetHeight(rear, GetLeader(), GROUND_SEARCH_LIFT) - leaderPos[1], -MAX_SLOPE, MAX_SLOPE);
+		vector forward = (front - rear).Normalized();
+		BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, frame[2], transform);
+
+		// Keep the poles level sideways and let them follow the slope
+		vector up = BCL_CharacterRig.Cross(forward, transform[0]).Normalized();
+		BCL_CharacterRig.MatrixFromUpAndForward(up, forward, transform);
+		transform[3] = (front + rear) * 0.5 + vector.Up * CARRY_HEIGHT - up * POLE_HEIGHT;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Seen from the leader, while the entity keeps its front where the feet of the casualty are
+	protected void Reverse(inout vector transform[4])
+	{
+		if (!m_bReversed)
+			return;
+
+		transform[0] = -transform[0];
+		transform[2] = -transform[2];
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static void Blend(vector from[4], vector to[4], float share, out vector result[4])
+	{
+		vector position = vector.Lerp(from[3], to[3], share);
+		BCL_CharacterRig.MatrixFromUpAndForward(vector.Lerp(from[1], to[1], share), vector.Lerp(from[2], to[2], share), result);
+		result[3] = position;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void EOnPostFrame(IEntity owner, float timeSlice)
+	{
+		super.EOnPostFrame(owner, timeSlice);
+		if (!Replication.IsClient())
+			UpdatePendingCasualty(timeSlice);
+
+		UpdateSuccessor(timeSlice);
+		UpdateRestTransform();
+		UpdateLoading(timeSlice);
+		UpdateLift(timeSlice);
+		UpdateLateral(timeSlice);
+		float raised = Smooth((m_fLift - CROUCH_SHARE) / (1 - CROUCH_SHARE));
+		vector transform[4];
+		Math3D.MatrixCopy(m_aRest, transform);
+		if (raised > 0 && GetLeader() && m_bManned)
+		{
+			vector frame[4], carried[4], dragged[4], held[4];
+			GetLeaderFrame(timeSlice, frame);
+			GetCarriedTransform(frame, carried);
+			GetDraggedTransform(frame, dragged);
+			Blend(carried, dragged, Smooth(m_fDrag), held);
+			Reverse(held);
+			Blend(m_aRest, held, raised, transform);
+		}
+		else if (raised > 0)
+		{
+			// Sinking to the ground without its leader
+			vector current[4];
+			owner.GetWorldTransform(current);
+			Blend(current, m_aRest, Math.Clamp(timeSlice * 9, 0, 1), transform);
+		}
+
+		if (m_Loading)
+			m_Loading.GetLitter(m_aRest, transform);
+
+		if (m_pCarrier)
+			BCL_PlaceOn(m_pCarrier, owner, transform);
+		else
+			owner.SetWorldTransform(transform);
+
+		vector litter[4];
+		Math3D.MatrixCopy(transform, litter);
+		Reverse(litter);
+		bool seated;
+		UpdateLying(timeSlice);
+		foreach (BCL_FollowerCompartment follower : m_aBCL_Followers)
+		{
+			if (!follower || (m_pCarrier && follower.GetPerformer() == m_pCarrier))
+				continue;
+
+			if (follower.GetSlot() == BCL_SLOT_LOADER)
+			{
+				UpdateLoader(follower, timeSlice);
+				continue;
+			}
+
+			if (follower.IsBearer())
+				PlaceBearer(follower, litter);
+			else
+				BCL_PlaceOn(owner, follower, transform);
+
+			SCR_ChimeraCharacter performer = follower.GetPerformer();
+			if (!performer)
+				continue;
+
+			// Also before they are seated, the game would show them standing
+			if (!follower.IsBearer() && performer == m_Lying)
+			{
+				vector lying[4];
+				Math3D.MatrixCopy(transform, lying);
+				if (m_Loading && m_Loading.HasStarted())
+					m_Loading.GetBody(m_aRest, lying);
+
+				PoseCasualty(BCL_GetRig(performer), lying, timeSlice);
+				continue;
+			}
+
+			if (!follower.IsBearer() || performer.GetParent() != follower)
+				continue;
+
+			PoseBearer(performer, GetSlotOf(follower), litter, timeSlice, true);
+			if (performer == GetLeader())
+				seated = true;
+		}
+
+		if (!System.IsConsoleApp())
+			UpdateBackpack();
+
+		if (GetLeader() && !seated)
+			PoseBearer(GetLeader(), SLOT_FRONT_LEADER, litter, timeSlice, false);
+
+		owner.Update();
+
+		// The litter may be gone after this
+		UpdateFolding(timeSlice);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateLift(float timeSlice)
+	{
+		if (m_bManned)
+			m_fLift = Math.Min(m_fLift + timeSlice / LIFT_TIME_S, 1);
+		else if (GetLeader())
+			m_fLift = Math.Max(m_fLift - timeSlice / LIFT_TIME_S, 0);
+		else
+			m_fLift = Math.Max(m_fLift - timeSlice / DROP_TIME_S, 0);
+
+		if (m_bDragging)
+			m_fDrag = Math.Min(m_fDrag + timeSlice / DRAG_DROP_TIME_S, 1);
+		else if (m_bManned || m_fLift <= 0)
+			m_fDrag = Math.Max(m_fDrag - timeSlice / DRAG_RAISE_TIME_S, 0);
+
+		// Nobody walks off before it is up
+		m_fCarrierSpeedLimit = 0;
+		if (m_bManned && m_fLift >= 1 && m_bDragging)
+		{
+			m_fCarrierSpeedLimit = BCL_SPEED_DRAG;
+		}
+		else if (m_bManned && m_fLift >= 1 && m_fDrag <= 0)
+		{
+			m_fCarrierSpeedLimit = BCL_SPEED_TWO;
+			if (BCL_GetBearerCount() >= 4)
+				m_fCarrierSpeedLimit = BCL_SPEED_FOUR;
+		}
+
+		// Do not bump into the people carrying it
+		Physics physics = GetOwner().GetPhysics();
+		if (!physics)
+			return;
+
+		SimulationState state = SimulationState.COLLISION;
+		if (m_fLift > 0 || GetLeader() || m_iFolding != 0 || m_Loading)
+			state = SimulationState.NONE;
+
+		if (physics.GetSimulationState() != state)
+			physics.ChangeSimulationState(state);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Whoever rolls the casualty onto the litter
+	protected void UpdateLoader(notnull BCL_FollowerCompartment follower, float timeSlice)
+	{
+		SCR_ChimeraCharacter performer = follower.GetPerformer();
+		if (!m_Loading || !m_Loading.HasStarted() || !performer)
+			return;
+
+		vector place[4];
+		m_Loading.SetLoader(performer, m_aRest);
+		m_Loading.GetLoaderPlace(m_aRest, place);
+		vector position = place[3];
+		position[1] = BCL_Ground.GetHeight(position, performer);
+		place[3] = position;
+		BCL_PlaceOn(GetOwner(), follower, place);
+		if (performer.GetParent() != follower)
+			return;
+
+		BCL_CharacterRig rig = BCL_GetRig(performer);
+		BCL_Gait gait = BCL_GetGait(performer);
+		gait.Update(performer, timeSlice);
+		if (!rig)
+			return;
+
+		vector body[4];
+		m_Loading.GetBody(m_aRest, body);
+		m_Loading.PoseLoader(rig, gait, BCL_GetHeldWeapon(performer), body, timeSlice);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void PlaceBearer(notnull BCL_FollowerCompartment follower, vector litter[4])
+	{
+		int slot = GetSlotOf(follower);
+		float along = BEARER_DISTANCE;
+		if (slot % 2 == 1)
+			along = -REAR_BEARER_DISTANCE;
+
+		vector forward = litter[2];
+		forward[1] = 0;
+		vector transform[4];
+		BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, forward, transform);
+		vector position = litter[3] + transform[2] * along + transform[0] * m_aLateral[slot];
+		if (slot == SLOT_FRONT_LEADER)
+			position = m_vHoldPosition;
+
+		// Turning round on the way from the rear to the front of the new heading
+		if (m_fTurn < 1 && slot % 2 == 0)
+		{
+			float angle = (1 - Smooth(m_fTurn)) * Math.PI;
+			position = position + transform[2] * ((REAR_BEARER_DISTANCE - BEARER_DISTANCE) * (1 - Smooth(m_fTurn)));
+			forward = transform[2] * Math.Cos(angle) - transform[0] * Math.Sin(angle);
+			BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, forward, transform);
+		}
+
+		vector ground = m_aRest[3];
+		if (m_pCarrier)
+			ground = m_pCarrier.GetOrigin();
+		else if (m_pSuccessor)
+			ground = m_vHoldPosition;
+
+		float baseHeight = ground[1];
+
+		position[1] = baseHeight + Math.Clamp(BCL_Ground.GetHeight(Vector(position[0], baseHeight, position[2]), GetLeader(), GROUND_SEARCH_LIFT) - baseHeight, -MAX_SLOPE, MAX_SLOPE);
+		transform[3] = position;
+		BCL_PlaceOn(GetOwner(), follower, transform);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! One hand after the other changes from one pole to the other, so that somebody always holds the litter
+	//! \param[out] pole sideways place of the pole for this hand
+	//! \return how far the hand is at the pole, 0 to 1
+	protected float GetTurnReach(bool left, float lateral, bool pair, out float pole)
+	{
+		// Two bearers stay on their own side of the litter and only change hands
+		if (pair)
+		{
+			pole = POLE_OFFSET;
+			if (lateral < 0)
+				pole = -POLE_OFFSET;
+
+			if (left == (lateral < 0))
+				return 1 - Smooth((m_fTurn - 0.2) / 0.3);
+
+			return Smooth((m_fTurn - 0.4) / 0.4);
+		}
+
+		// They turn to the right: the left hand takes over the pole of the right hand
+		float change = 0.6;
+		pole = -POLE_OFFSET;
+		if (left)
+		{
+			change = 0.2;
+			if (m_fTurn < change)
+				pole = POLE_OFFSET;
+		}
+		else if (m_fTurn >= change)
+		{
+			pole = POLE_OFFSET;
+		}
+
+		if (m_fTurn < change)
+			return 1 - Smooth((m_fTurn - change + 0.15) / 0.15);
+
+		return Smooth((m_fTurn - change) / 0.3);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void PoseBearer(notnull IEntity bearer, int slot, vector litter[4], float timeSlice, bool seated)
+	{
+		bool leader = !seated;
+		bool turning = m_fTurn < 1 && slot % 2 == 0;
+		float lift = m_fLift;
+
+		// Whoever takes the end on the ground bends down for it
+		if (slot % 2 == 1)
+			lift = Math.Min(lift, 1 - (1 - CROUCH_SHARE) * m_fDrag);
+
+		float reach = Smooth(lift / CROUCH_SHARE);
+		float crouch = reach - Smooth((lift - CROUCH_SHARE) / (1 - CROUCH_SHARE));
+		BCL_Gait gait = BCL_GetGait(bearer);
+		gait.Update(bearer, timeSlice, turning);
+		if (leader && m_fLift <= 0)
+		{
+			BCL_ReleaseRig(bearer);
+			return;
+		}
+
+		BCL_CharacterRig rig = BCL_GetRig(bearer);
+		if (!rig)
+			return;
+
+		rig.Begin(timeSlice);
+
+		// The leader walks on their own, except for bending down
+		if (!leader || crouch > 0.01)
+			gait.PoseLegs(rig, 0.05, crouch);
+
+		float distance = GRIP_DISTANCE;
+		if (slot % 2 == 1)
+			distance = -GRIP_DISTANCE;
+
+		float lateral = m_aLateral[slot];
+		bool pair = Math.AbsFloat(lateral) > PAIR_OFFSET * 0.5;
+
+		// The free hand takes the rifle once the litter is up
+		BCL_HeldWeapon weapon = BCL_GetHeldWeapon(bearer);
+		float held = weapon.Update(pair && m_bManned && lift >= 1 && !turning, timeSlice);
+
+		// Bearing the weight
+		float load = reach - crouch;
+		float leanForward = LEAN_FORWARD;
+		if (slot % 2 == 0)
+			leanForward = Math.Lerp(LEAN_FORWARD, LEAN_DRAG, m_fDrag * m_fTurn);
+
+		if (pair && !turning)
+			rig.Lean(lateral / PAIR_OFFSET * LEAN_PAIR * load, leanForward * load);
+		else
+			rig.Lean(0, leanForward * load);
+
+		vector along = rig.ToModelDir(litter[2]);
+		if (along[2] < 0)
+			along = -along;
+
+		for (int i; i < 2; i++)
+		{
+			bool left = i == 0;
+			float side = 1;
+			if (left)
+				side = -1;
+
+			vector hanging = Vector(side * 0.29, 0.87 - 0.35 * crouch, 0.02 + 0.2 * crouch);
+
+			// Of two bearers next to each other, each only uses the hand next to the litter
+			if (turning)
+			{
+				// The rifle goes back over the shoulder
+				if (pair && held > 0 && left == (lateral > 0))
+				{
+					PoseRifle(rig, weapon, left, 0, held);
+					continue;
+				}
+			}
+			else if (pair && lateral * side > 0)
+			{
+				float swing = gait.GetArmSwing(left);
+				if (held > 0)
+				{
+					PoseRifle(rig, weapon, left, swing, held);
+					continue;
+				}
+
+				rig.SetHandPose(left, BCL_EHandPose.HANDLE, 0);
+				if (leader && crouch <= 0.01)
+					continue;
+
+				hanging = hanging + Vector(0, 0.05 * Math.AbsFloat(swing), 0.2 * swing);
+				rig.SetArm(left, hanging, Vector(side * 0.4, 0, -1), Vector(0, -1, 0.15 + 0.4 * swing), Vector(-side, 0, 0));
+				continue;
+			}
+
+			float pole = side * POLE_OFFSET;
+			if (pair)
+				pole = -side * POLE_OFFSET;
+
+			float handReach = reach;
+			if (turning)
+				handReach = reach * GetTurnReach(left, lateral, pair, pole);
+
+			rig.DropShoulder(left, SHOULDER_DROP * load * handReach);
+			vector grip = Vector(pole, POLE_HEIGHT, distance);
+			vector hand[4];
+			rig.GetHandleGrip(left, rig.ToModel(grip.Multiply4(litter)), along, hand);
+			vector fingers = hand[1] * -side;
+			vector palm = hand[2] * side;
+			rig.SetArm(left, vector.Lerp(hanging, hand[3], handReach), Vector(side * 0.35, 0, -1), vector.Lerp("0 -1 0.12", fingers, handReach), vector.Lerp(Vector(-side, 0, 0), palm, handReach));
+			rig.SetHandPose(left, BCL_EHandPose.HANDLE, handReach);
+		}
+
+		weapon.PoseOnBack(rig);
+		rig.End();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Rifle at the side with the muzzle down, the stock in front of the forearm
+	protected void PoseRifle(notnull BCL_CharacterRig rig, notnull BCL_HeldWeapon weapon, bool left, float swing, float held)
+	{
+		float side = 1;
+		if (left)
+			side = -1;
+
+		vector grip = Vector(side * 0.32, 0.95 + 0.01 * Math.AbsFloat(swing), 0.14 + 0.03 * swing);
+
+		// Long ones are tilted more to stay off the ground
+		float down = 0.93;
+		if (weapon.GetLength() > 0.1)
+			down = Math.Min(down, (grip[1] - 0.05 - MUZZLE_CLEARANCE) / weapon.GetLength());
+
+		vector muzzle = Vector(side * 0.1, -down, Math.Sqrt(1 - down * down) + 0.04 * swing);
+		vector top = Vector(side * 0.1, 0.4, 1);
+		vector hand[4];
+		weapon.GetHand(left, muzzle, top, hand);
+
+		// From hanging down, past the shoulder strap, to the grip
+		vector hanging = Vector(side * 0.29, 0.87, 0.02);
+		vector fingers = vector.Lerp("0 -1 0.15", hand[1] * -side, held);
+		vector palm = vector.Lerp(Vector(-side, 0, 0), hand[2] * side, held);
+		rig.SetArm(left, vector.Lerp(hanging, grip, held), Vector(side * 0.35, 0, -1), fingers, palm);
+		rig.SetHandPose(left, weapon.GetHandPose(), held);
+		weapon.Pose(rig, left, muzzle, top);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Follow the casualty from the ground onto the litter
+	protected void UpdateLying(float timeSlice)
+	{
+		m_Lying = GetCasualty();
+		if (!m_LiftedOffRig)
+			return;
+
+		// Until the body goes limp
+		m_fLiftedOffTime += timeSlice;
+		SCR_ChimeraCharacter liftedOff = SCR_ChimeraCharacter.Cast(m_LiftedOff);
+		if (!liftedOff || m_fLiftedOffTime > LIFT_OFF_TIMEOUT_S)
+		{
+			FinishLiftOff();
+			return;
+		}
+
+		CharacterAnimationComponent animation = liftedOff.GetCharacterController().GetAnimationComponent();
+		if (!liftedOff.GetParent() && animation && animation.IsRagdollActive())
+		{
+			FinishLiftOff();
+			return;
+		}
+
+		vector frame[4];
+		GetLiftFrame(m_aLiftedOffFrom, m_aLiftedOffTo, m_fLiftedOffTime, frame);
+		PoseCasualty(m_LiftedOffRig, frame, timeSlice);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void FinishLiftOff()
+	{
+		if (m_LiftedOff && m_LiftedOffRig)
+			m_LiftedOffRig.Release();
+
+		m_LiftedOff = null;
+		m_LiftedOffRig = null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void BCL_RemoveFollower(notnull BCL_FollowerCompartment follower)
+	{
+		SCR_ChimeraCharacter performer = follower.GetPerformer();
+		if (m_aBCL_Followers.Contains(follower) && !follower.IsBearer() && performer && performer.GetParent() == follower && !follower.CanLetGo())
+		{
+			// Keep the pose while they get lifted off
+			FinishLiftOff();
+			m_LiftedOff = performer;
+			m_LiftedOffRig = BCL_GetRig(performer);
+			m_mBCL_Rigs.Remove(performer);
+			m_fLiftedOffTime = 0;
+			GetOwner().GetWorldTransform(m_aLiftedOffFrom);
+			vector forward = m_aLiftedOffFrom[2];
+			forward[1] = 0;
+			BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, forward, m_aLiftedOffTo);
+			vector position = m_aLiftedOffFrom[3] + m_aLiftedOffTo[0] * BCL_FollowerCompartment.CASUALTY_EXIT_DISTANCE;
+			position[1] = BCL_Ground.GetHeight(position, GetOwner()) - 0.1;
+			m_aLiftedOffTo[3] = position;
+		}
+
+		bool lost = !Replication.IsClient() && performer && performer == m_pSuccessor && !m_bSuccessorLeaving && m_aBCL_Followers.Contains(follower);
+		super.BCL_RemoveFollower(follower);
+		if (lost)
+			LoseSuccessor();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Place and direction of a body on the ground, in terms of the pose on the litter
+	//! \return false when they do not lie next to the litter
+	protected bool GetLyingFrame(notnull IEntity casualty, out vector frame[4])
+	{
+		Animation animation = casualty.GetAnimation();
+		vector hips[4], neck[4], world[4];
+		animation.GetBoneMatrix(animation.GetBoneIndex("Hips"), hips);
+		animation.GetBoneMatrix(animation.GetBoneIndex("Neck1"), neck);
+		casualty.GetWorldTransform(world);
+		vector hipsPos = hips[3];
+		vector neckPos = neck[3];
+		hipsPos = hipsPos.Multiply4(world);
+		vector forward = (hipsPos - neckPos.Multiply4(world)).Normalized();
+		if (Math.AbsFloat(forward[1]) > 0.7 || vector.Distance(hipsPos, GetOwner().GetOrigin()) > CASUALTY_MAX_DISTANCE)
+			return false;
+
+		forward[1] = 0;
+		BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, forward, frame);
+		frame[3] = hipsPos - vector.Up * LYING_HIPS_HEIGHT;
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Between two places, raised on the way
+	protected static void GetLiftFrame(vector from[4], vector to[4], float time, out vector frame[4])
+	{
+		float progress = Smooth(time / CASUALTY_LIFT_TIME_S);
+		if (progress >= 1)
+		{
+			Math3D.MatrixCopy(to, frame);
+			return;
+		}
+
+		// Turn the short way
+		float yaw = Math.Atan2(from[2][0], from[2][2]);
+		float turn = Math.Atan2(to[2][0], to[2][2]) - yaw;
+		if (turn > Math.PI)
+			turn -= Math.PI2;
+		else if (turn < -Math.PI)
+			turn += Math.PI2;
+
+		yaw += turn * progress;
+		vector up = vector.Lerp(from[1], to[1], progress);
+		BCL_CharacterRig.MatrixFromUpAndForward(up, Vector(Math.Sin(yaw), 0, Math.Cos(yaw)), frame);
+		frame[3] = vector.Lerp(from[3], to[3], progress) + vector.Up * (CASUALTY_LIFT_HEIGHT * Math.Sin(progress * Math.PI));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static vector ToRig(notnull BCL_CharacterRig rig, vector frame[4], vector point)
+	{
+		return rig.ToModel(point.Multiply4(frame));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static vector ToRigDir(notnull BCL_CharacterRig rig, vector frame[4], vector direction)
+	{
+		return rig.ToModelDir(direction.Multiply3(frame));
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! On the back with the head at the rear end of the frame, hands on the belly
+	protected void PoseCasualty(BCL_CharacterRig rig, vector frame[4], float timeSlice)
+	{
+		if (!rig)
+			return;
+
+		rig.SkipBlend();
+		rig.Begin(timeSlice);
+		rig.SetTorso(ToRig(rig, frame, "0 0.245 -0.02"), ToRigDir(rig, frame, "0 -0.04 -1"), ToRigDir(rig, frame, "0 1 -0.04"), ToRigDir(rig, frame, "0 0.03 -1"), ToRigDir(rig, frame, "0 1 0.03"));
+		rig.SetHead(ToRigDir(rig, frame, "0.1 0.16 -1"), ToRigDir(rig, frame, "0.22 1 0.16"));
+		for (int i; i < 2; i++)
+		{
+			bool left = i == 0;
+			float side = 1;
+			float along = -0.16;
+			if (left)
+			{
+				side = -1;
+				along = -0.24;
+			}
+
+			rig.SetArm(left, ToRig(rig, frame, Vector(side * 0.1, 0.42, along)), ToRigDir(rig, frame, Vector(side, -0.35, 0.1)), ToRigDir(rig, frame, Vector(-side, -0.12, 0.25)), ToRigDir(rig, frame, "0 -1 0.1"));
+			rig.SetLeg(left, ToRig(rig, frame, Vector(side * 0.11, 0.21, 0.8)), ToRigDir(rig, frame, Vector(side * 0.35, 1, 0)), ToRigDir(rig, frame, Vector(side * 0.45, 1, 0.3)), ToRigDir(rig, frame, "0 0.3 -1"));
+		}
+
+		rig.End();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Packs and canteens would stick through the bed, so they are not shown while their owner lies on the litter
+	protected void UpdateBackpack()
+	{
+		SCR_ChimeraCharacter casualty = GetCasualty();
+		if (casualty && (!casualty.GetParent() || casualty.GetParent().GetParent() != GetOwner()))
+			casualty = null;
+
+		// Also when somebody takes the pack from the casualty
+		for (int i = m_aHiddenPacks.Count() - 1; i >= 0; i--)
+		{
+			IEntity pack = m_aHiddenPacks[i];
+			if (pack && casualty && pack.GetParent() == casualty)
+				continue;
+
+			if (pack)
+				pack.SetFlags(EntityFlags.VISIBLE, true);
+
+			m_aHiddenPacks.Remove(i);
+		}
+
+		if (!casualty)
+			return;
+
+		IEntity backpack;
+		EquipedLoadoutStorageComponent storage = EquipedLoadoutStorageComponent.Cast(casualty.FindComponent(EquipedLoadoutStorageComponent));
+		if (storage)
+			backpack = storage.GetClothFromArea(LoadoutBackpackArea);
+
+		IEntity child = casualty.GetChildren();
+		while (child)
+		{
+			if ((child == backpack || IsBehindBack(child)) && !m_aHiddenPacks.Contains(child))
+			{
+				child.ClearFlags(EntityFlags.VISIBLE, true);
+				m_aHiddenPacks.Insert(child);
+			}
+
+			child = child.GetSibling();
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Attached to a bone and behind it, such as a butt pack or canteens. Pouches at the front stay visible.
+	protected static bool IsBehindBack(notnull IEntity item)
+	{
+		vector mat[4];
+		item.GetLocalTransform(mat);
+		vector position = mat[3];
+		return position[2] < -PACK_BEHIND;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void OnDelete(IEntity owner)
+	{
+		foreach (IEntity pack : m_aHiddenPacks)
+		{
+			if (pack)
+				pack.SetFlags(EntityFlags.VISIBLE, true);
+		}
+
+		m_Folding = null;
+		FinishLiftOff();
+		BCL_ReleaseAllRigs();
+		super.OnDelete(owner);
+	}
+}
