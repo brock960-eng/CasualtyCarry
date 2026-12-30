@@ -1,6 +1,6 @@
 # Buddy Carry and Litter
 
-An Arma Reforger mod for moving casualties faster with help. Two people can carry a casualty between them, and a folding litter can be carried by two or four.
+An Arma Reforger mod for moving casualties and the dead faster with help. Two people can carry a casualty between them, and a folding litter can be carried by two or four.
 
 ## Summary
 
@@ -10,24 +10,30 @@ An Arma Reforger mod for moving casualties faster with help. Two people can carr
 | One person dragging a loaded litter | +18% |
 | Two people, no litter | +28% |
 | Two people with a litter | +35% |
-| Four people with a litter | +50% |
+| Four people with a litter, going forward | +70% |
 
 - **Buddy carry:** a second person can join a normal ACE carry with *Assist carry*.
 - **Litter:** unfold it, log-roll the casualty onto it, pick it up at the front and rear, and fold it again when done.
+- **Getting on yourself:** conscious players choose *Lie down on litter*, and press Ctrl+X to get off.
+- **Treatment:** casualties can be bandaged and treated with ACE Medical while they are on the litter.
+- **Body bags:** put the dead in a bag, then drag, carry or load them like anybody else.
+- **Walls:** the people at the rear and the litter do not go through walls, and turning takes time.
 - **Transport:** the folded litter goes in the launcher slot, visible on the back, or in a large backpack (ALICE or IIFS).
+- **Placing:** take the folded litter in both hands and a blue outline shows where it will stand.
 - **Weapons:** on the four-person carry, rifles go in the free hand and machine guns stay slung on the back.
 - **Weapon of the casualty:** whoever loads them picks up the weapon they dropped (up to 6 m away) and lays it on their chest. It is back in their inventory, so it is not lost.
-- **Arsenal:** the litter is available to the US, USSR and FIA factions.
+- **Arsenal:** the litter and the body bag are available to the US, USSR and FIA factions.
 
 See [CHANGELOG.md](CHANGELOG.md) for everything that has been added.
 
 ## How to use
 
 1. Pick up a *Folding litter* from the arsenal.
-2. Drop it from the inventory and choose *Unfold litter*.
-3. Carry an unconscious casualty to it, or lay them beside it, and choose *Place casualty on litter*.
-4. Choose *Grab litter (front)* and *Grab litter (rear)*. Two more people can join for the four-person carry.
-5. Let go with the ACE stop-carrying key. If one of two people lets go, the other keeps dragging.
+2. Take it in the hands from the back, with its number key or *Equip* in the inventory, aim the blue outline and press the fire button. Or drop it and choose *Unfold litter*.
+3. Carry an unconscious casualty to within 3 m of it. Look at the casualty and choose *Place casualty on litter*.
+4. Choose *Grab litter (front)* and *Grab litter (rear)*. Two more people can join for the four-person carry. One person alone drags it.
+5. Let go with Ctrl+X, the ACE stop-carrying key. The hint at the bottom left shows it. If one of two people lets go, the other keeps dragging.
+6. Choose *Remove from litter* to take somebody off.
 
 ## Requirements
 

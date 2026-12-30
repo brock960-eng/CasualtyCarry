@@ -80,28 +80,28 @@ GenericEntity {
      "Sort Priority" 2
      m_bFront 0
     }
-    BCL_LoadLitterUserAction "{6BC1A77E0D2F6015}" {
-     ParentContextList {
-      "bed"
-     }
-     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F6016}" {
-      Name "Place casualty on litter"
-     }
-     ActionTitle "Place casualty on litter"
-     VisibilityRange 3
-     Duration 1.5
-     "Sort Priority" 3
-    }
     BCL_UnloadLitterUserAction "{6BC1A77E0D2F6017}" {
      ParentContextList {
       "bed"
      }
      UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F6018}" {
-      Name "Take casualty off litter"
+      Name "Remove from litter"
      }
-     ActionTitle "Take casualty off litter"
+     ActionTitle "Remove from litter"
      VisibilityRange 3
      Duration 1.5
+     "Sort Priority" 4
+    }
+    BCL_LieDownUserAction "{6BC1A77E0D2F601E}" {
+     ParentContextList {
+      "bed"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F601F}" {
+      Name "Lie down on litter"
+     }
+     ActionTitle "Lie down on litter"
+     VisibilityRange 3
+     Duration 1
      "Sort Priority" 4
     }
     BCL_FoldLitterUserAction "{6BC1A77E0D2F6019}" {

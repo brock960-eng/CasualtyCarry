@@ -1,0 +1,33 @@
+GenericEntity : "{C95E11C60810F432}Prefabs/Items/Core/Item_Base.et" {
+ ID "508AB2013EEE1E00"
+ components {
+  InventoryItemComponent "{5222EB4D0C73006B}" {
+   Attributes SCR_ItemAttributeCollection "{5222EB4D0A2B466B}" {
+    ItemDisplayName SCR_InventoryUIInfo "{5222EB4D07D865FA}" {
+     Name "Body bag"
+     Description "Human remains pouch with a full length zipper and carrying handles. Keep it in the inventory and use it on a dead body. The body can then be carried, dragged and put on a litter, and the bag can be used again."
+    }
+    ItemPhysAttributes ItemPhysicalAttributes PhysicalAttributes {
+     Weight 1.5
+     SizeSetupStrategy Manual
+     ItemDimensions 14 8 13
+     ItemVolume 1000
+    }
+    CustomAttributes {
+     PreviewRenderAttributes "{6BC1A77E0D2F6F11}" {
+      CameraOrbitAngles 25 -50 0
+      CameraDistanceToItem 0.75
+      FOV 40
+     }
+    }
+   }
+  }
+  MeshObject "{6BC1A77E0D2F6F12}" {
+   Object "{6BC1A77E0D2F3006}Assets/CasualtyCarry/BodyBag/BCL_BodyBagFolded.xob"
+  }
+  RigidBody "{6BC1A77E0D2F6F13}" {
+   Mass 1.5
+   ModelGeometry 1
+  }
+ }
+}

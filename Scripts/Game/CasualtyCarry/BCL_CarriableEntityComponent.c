@@ -17,6 +17,7 @@ modded class ACE_CarriableEntityComponent
 	protected vector m_vBCL_LastPosition;	//!< Of the leader when they last moved
 	protected vector m_vBCL_LastForward;
 	protected bool m_bBCL_OwnerHandlers;	//!< Input of the local player is limited by this carry
+	protected ref BCL_CarryMovement m_BCL_Movement;	//!< Of the local player, while they lead somebody
 
 	static const int BCL_SLOT_CASUALTY = 100;
 	static const int BCL_SLOT_LOADER = 50;	//!< Puts the casualty on the litter
@@ -24,9 +25,13 @@ modded class ACE_CarriableEntityComponent
 	static const float BCL_SPEED_DRAG = 0.591;	//!< +18 %, one person who drags a litter
 	static const float BCL_SPEED_BUDDY = 0.641;	//!< +28 %, two people without a litter
 	static const float BCL_SPEED_TWO = 0.675;	//!< +35 %, two people with a litter
-	static const float BCL_SPEED_FOUR = 0.75;	//!< +50 %
+	static const float BCL_SPEED_FOUR = 0.85;	//!< +70 %, four people with a litter who walk forward
+	static const float BCL_SPEED_FOUR_ASIDE = 0.75;	//!< To the side and back
+	protected static const float BCL_TURN_RATE = 45;		//!< Degrees per second with a litter
+	protected static const float BCL_TURN_RATE_DRAG = 55;
+	protected static const float BCL_TURN_RATE_BUDDY = 70;
 	protected static const float BCL_TURN_SMOOTHING = 6;
-	protected static const float BCL_MIN_TRAIL_DOT = 0.8;
+	protected static const float BCL_MIN_TRAIL_DOT = 0.7;
 	protected static const float BCL_UNSEEN_STEP = 0.1;		//!< Metres the leader walks before others are moved along again
 	protected static const float BCL_SEEN_STEP = 0.004;
 	protected static const float BCL_REST_S = 1.2;			//!< For steps and turns to come to an end
@@ -113,6 +118,41 @@ modded class ACE_CarriableEntityComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Space taken by everything behind the leader
+	//! \param[out] frame seen from the leader
+	//! \return false when nobody has to be looked after
+	protected bool BCL_GetSpace(out vector frame[4], out vector mins, out vector maxs)
+	{
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Degrees per second
+	protected float BCL_GetTurnRate()
+	{
+		return BCL_TURN_RATE_BUDDY;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only on the machine of the player who leads
+	override protected void EOnFrame(IEntity owner, float timeSlice)
+	{
+		super.EOnFrame(owner, timeSlice);
+
+		vector frame[4], mins, maxs;
+		if (!m_pCarrier || !BCL_GetSpace(frame, mins, maxs))
+		{
+			m_BCL_Movement = null;
+			return;
+		}
+
+		if (!m_BCL_Movement || m_BCL_Movement.GetLeader() != m_pCarrier)
+			m_BCL_Movement = new BCL_CarryMovement(m_pCarrier);
+
+		m_BCL_Movement.Update(frame, mins, maxs, BCL_GetTurnRate(), timeSlice);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	override protected void AttachHandlersOwner()
 	{
 		super.AttachHandlersOwner();
@@ -127,6 +167,7 @@ modded class ACE_CarriableEntityComponent
 	{
 		super.DetachHandlersOwner();
 		m_bBCL_OwnerHandlers = false;
+		m_BCL_Movement = null;
 		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
 		if (controller)
 			controller.m_OnControlledEntityChanged.Remove(BCL_OnControlledEntityChanged);
@@ -265,8 +306,14 @@ modded class ACE_CarriableEntityComponent
 			m_bBCL_HasHeading = true;
 		}
 
-		m_vBCL_Heading = vector.Lerp(m_vBCL_Heading, forward, Math.Clamp(timeSlice * BCL_TURN_SMOOTHING, 0, 1));
-		m_vBCL_Heading.Normalize();
+		// The body of the leader turns in quick steps, the load does not
+		vector heading = vector.Lerp(m_vBCL_Heading, forward, Math.Clamp(timeSlice * BCL_TURN_SMOOTHING, 0, 1)).Normalized();
+		float turned = vector.Distance(heading, m_vBCL_Heading);
+		float limit = BCL_GetTurnRate() * Math.DEG2RAD * timeSlice;
+		if (turned > limit)
+			heading = vector.Lerp(m_vBCL_Heading, heading, limit / turned).Normalized();
+
+		m_vBCL_Heading = heading;
 
 		// Do not trail too far behind on quick turns
 		float excess = BCL_MIN_TRAIL_DOT - vector.Dot(m_vBCL_Heading, forward);

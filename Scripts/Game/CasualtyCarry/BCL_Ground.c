@@ -30,7 +30,8 @@ class BCL_Ground
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static bool FilterEntity(notnull IEntity entity, vector start = "0 0 0", vector dir = "0 0 0")
+	//! Neither characters nor what is carried
+	static bool FilterEntity(notnull IEntity entity, vector start = "0 0 0", vector dir = "0 0 0")
 	{
 		while (entity)
 		{

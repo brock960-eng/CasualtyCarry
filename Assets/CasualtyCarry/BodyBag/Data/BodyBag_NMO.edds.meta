@@ -1,0 +1,18 @@
+MetaFileClass {
+ Name "{6BC1A77E0D2F34A1}Assets/CasualtyCarry/BodyBag/Data/BodyBag_NMO.edds"
+ Configurations {
+  PNGResourceClass PC {
+   Conversion ColorHQCompression
+  }
+  PNGResourceClass XBOX_ONE : PC {
+  }
+  PNGResourceClass XBOX_SERIES : PC {
+  }
+  PNGResourceClass PS4 : PC {
+  }
+  PNGResourceClass PS5 : PC {
+  }
+  PNGResourceClass HEADLESS : PC {
+  }
+ }
+}

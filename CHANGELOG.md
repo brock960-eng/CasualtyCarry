@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.1.0
+
+### 2026-12-30
+
+#### Added
+- Body bags: a *Body bag* in the arsenal. *Put in body bag* on a dead body, then drag it, carry it over the shoulder or load it on a litter. *Take out of body bag* gives the bag back. A bagged body cannot be searched and is not cleaned up by the game.
+- Dead bodies can be dragged, carried by one or two people and loaded on a litter.
+- *Lie down on litter*: conscious players get on an empty litter that stands on the ground, and can then be carried.
+- Ctrl+X (right shoulder + B on a gamepad), the ACE stop-carrying key, lets carriers let go and lets a conscious person get off the litter.
+- Key hints of the game at the bottom left show carriers how to let go of the litter, and a conscious person on it how to get off.
+- One person can grab the litter at either end and drag it right away. When somebody takes the other end, they carry it. Whoever grabs first leads, also from the rear end.
+- *Remove from litter* takes anybody off the litter: wounded, dead or conscious.
+- Treatment on the litter: bandaging and the actions of ACE Medical (CPR, tilt head, clear vomit, vitals and others) work while somebody lies on it.
+- The folded litter can be held in both hands like a tactical ladder. A blue outline shows where the litter will stand, red if something is in the way. Looking further down brings it closer. Placing it makes the soldier kneel, set the bundle down and unfold it there.
+
+#### Changed
+- *Place casualty on litter* is now on the casualty instead of the litter. It appears when an empty litter stands within 3 m of them.
+- The folded litter can be put on a number key. It goes back on the back when another weapon is drawn or a casualty is carried.
+- Four people with a litter walk 70% faster than one person alone when going forward, up from 50%. Sideways and backward stay at 50%.
+- Rear carriers and the litter collide with walls and objects. The leader stops or slides along instead of dragging them through.
+- Turning is slower: about 45 degrees per second with a litter and 70 with a two-person carry.
+
+#### Fixed
+- People on the litter could not be hit. They can now be wounded and killed.
+- Casualties carried by one or two people without a litter could not be hit. They can now be wounded and killed.
+- People at the rear of a litter or buddy carry, and people on the litter, could not open the pause menu, inventory, map or task list.
+- For players who came near while a casualty was being loaded, or with a slow PC, the litter and casualty stayed on the ground for up to 6 seconds while the carriers walked off, and then jumped after them.
+- Errors in the server log when AI, carriers or patients took their place, and when somebody on a carry or litter was moved in Game Master.
+
 ## 1.0.2
 
 ### 2026-12-30

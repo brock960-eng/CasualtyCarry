@@ -1,0 +1,5 @@
+MatPBRBasic {
+ SurfaceProperties "{13581C35484F3000}Common/Materials/Game/fabric.gamemat"
+ BCRMap "{6BC1A77E0D2F34A0}Assets/CasualtyCarry/BodyBag/Data/BodyBag_BCR.edds"
+ NMOMap "{6BC1A77E0D2F34A1}Assets/CasualtyCarry/BodyBag/Data/BodyBag_NMO.edds"
+}

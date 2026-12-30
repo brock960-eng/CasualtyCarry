@@ -86,6 +86,18 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! On a litter that stands still on the ground
+	static bool IsTreatable(notnull IEntity character)
+	{
+		BCL_FollowerCompartment follower = BCL_FollowerCompartment.Cast(character.GetParent());
+		if (!follower || follower.IsBearer())
+			return false;
+
+		BCL_LitterComponent litter = BCL_LitterComponent.Cast(follower.GetHost());
+		return litter && litter.IsIdle();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	ACE_CarriableEntityComponent GetHost()
 	{
 		return m_Host;
@@ -357,7 +369,15 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 				m_aCollisionLayers.Insert(physics.GetGeomInteractionLayer(i));
 			}
 
-			physics.SetInteractionLayer(EPhysicsLayerPresets.FireGeo);
+			// Bullets must only find the body. The capsule for walking stands upright wherever they lie.
+			foreach (int part, int original : m_aCollisionLayers)
+			{
+				if (original & EPhysicsLayerDefs.CharCollide)
+					physics.SetGeomInteractionLayer(part, EPhysicsLayerPresets.CharNoCollide);
+				else
+					physics.SetGeomInteractionLayer(part, EPhysicsLayerPresets.FireGeo);
+			}
+
 			return;
 		}
 
@@ -401,6 +421,9 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 			return;
 
 		m_fRetryTime = 0;
+		if (m_bBCL_Body)
+			return;
+
 		SCR_CompartmentAccessComponent access = SCR_CompartmentAccessComponent.Cast(m_pPerformer.FindComponent(SCR_CompartmentAccessComponent));
 		if (access && !access.ACE_IsGettingIn())
 			access.ACE_GetInVehicle(this);

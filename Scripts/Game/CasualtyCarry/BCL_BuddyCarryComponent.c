@@ -18,7 +18,31 @@ modded class ACE_CarriableAnimationHelperComponent
 	//! Prisoners are led with the same component, but are none of our business.
 	bool BCL_CanAssist()
 	{
-		return m_pCarrier && m_bCarrierAllowStandStance && ACE_Carrying_HelperCompartment.Cast(m_pOwner) && BCL_Casualty.IsPatient(m_pOwner.GetPerformer()) && !BCL_GetFollower(BCL_SLOT_REAR);
+		return m_pCarrier && m_bCarrierAllowStandStance && ACE_Carrying_HelperCompartment.Cast(m_pOwner) && BCL_Casualty.IsPatient(m_pOwner.GetPerformer()) && !BCL_Body.IsBagged(m_pOwner.GetPerformer()) && !BCL_GetFollower(BCL_SLOT_REAR);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Bullets must find the body. The capsule for walking would stop them, it stands upright however they hang.
+	override protected void DisableCarriedCollision(IEntity carried)
+	{
+		bool disabled = m_aCarriedGeomLayers != null;
+		super.DisableCarriedCollision(carried);
+		if (disabled || !m_aCarriedGeomLayers || !ACE_Carrying_HelperCompartment.Cast(m_pOwner))
+			return;
+
+		Physics physics = carried.GetPhysics();
+		foreach (int geom, int layer : m_aCarriedGeomLayers)
+		{
+			if (layer & EPhysicsLayerDefs.CharCollide)
+				physics.SetGeomInteractionLayer(geom, EPhysicsLayerPresets.CharNoCollide);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Carried over the shoulder rather than dragged
+	bool BCL_IsUpright()
+	{
+		return m_bCarrierAllowStandStance;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -87,6 +111,7 @@ modded class ACE_CarriableAnimationHelperComponent
 		vector transform[4];
 		m_AttachmentPoint.GetLocalTransform(transform);
 		owner.SetLocalTransform(transform);
+		m_pOwner.BCL_PoseBody();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -154,6 +179,19 @@ modded class ACE_CarriableAnimationHelperComponent
 		BCL_PoseLeader(frame, timeSlice);
 		if (follower.GetPerformer() && follower.GetPerformer().GetParent() == follower)
 			BCL_PoseRear(follower.GetPerformer(), frame, slope, timeSlice);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected bool BCL_GetSpace(out vector frame[4], out vector mins, out vector maxs)
+	{
+		if (!m_bBCL_Buddy)
+			return false;
+
+		// Heading of the leader, the others follow a moment later
+		m_pCarrier.GetWorldTransform(frame);
+		mins = Vector(-0.3, 0.5, -BCL_REAR_DISTANCE - 0.25);
+		maxs = "0.3 1.6 -0.3";
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------

@@ -1,29 +1,14 @@
 //------------------------------------------------------------------------------------------------
-//! Who counts as a casualty. Unconscious characters are remembered when their life state changes,
-//! so that nobody has to search the surroundings of a litter for them.
+//! Who counts as a casualty: the unconscious and the dead
 class BCL_Casualty
 {
-	protected static ref array<SCR_ChimeraCharacter> s_aUnconscious = {};
 	protected static const float BODY_LENGTH = 2.5;
 
 	//------------------------------------------------------------------------------------------------
 	static bool IsPatient(IEntity entity)
 	{
 		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(entity);
-		return character && character.GetCharacterController() && character.GetCharacterController().GetLifeState() == ECharacterLifeState.INCAPACITATED;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	static void OnLifeStateChanged(IEntity entity, ECharacterLifeState state)
-	{
-		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(entity);
-		if (!character)
-			return;
-
-		if (state != ECharacterLifeState.INCAPACITATED)
-			s_aUnconscious.RemoveItem(character);
-		else if (!s_aUnconscious.Contains(character))
-			s_aUnconscious.Insert(character);
+		return character && character.GetCharacterController() && character.GetCharacterController().GetLifeState() != ECharacterLifeState.ALIVE;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -84,81 +69,59 @@ class BCL_Casualty
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Closest one who lies on the ground
-	static SCR_ChimeraCharacter FindClosest(vector position, float radius)
+	//! Lies on the ground and nobody holds them
+	static bool IsLoose(notnull SCR_ChimeraCharacter character)
 	{
-		SCR_ChimeraCharacter closest;
-		float closestDistance;
-		for (int i = s_aUnconscious.Count() - 1; i >= 0; i--)
-		{
-			SCR_ChimeraCharacter character = s_aUnconscious[i];
-			if (!character)
-			{
-				s_aUnconscious.Remove(i);
-				continue;
-			}
-
-			float distance = vector.DistanceSq(character.GetOrigin(), position);
-			if (closest && distance >= closestDistance)
-				continue;
-
-			if (character.GetParent() || character.IsInVehicle() || !IsPatient(character) || !IsInReach(character, position, radius))
-				continue;
-
-			SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(character.GetCharacterController());
-			if (!controller || controller.ACE_IsCarried())
-				continue;
-
-			closest = character;
-			closestDistance = distance;
-		}
-
-		return closest;
+		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(character.GetCharacterController());
+		return controller && !character.GetParent() && !character.IsInVehicle() && !controller.ACE_IsCarried();
 	}
 }
 
 //------------------------------------------------------------------------------------------------
 modded class SCR_CharacterControllerComponent
 {
-	protected static const int BCL_INIT_DELAY_MS = 500;
+	protected static const int BCL_STREAM_DELAY_MS = 500;
 
 	//------------------------------------------------------------------------------------------------
-	//! Clients are not told about somebody who was already unconscious or carried when they came into view
+	//! Clients are not told about somebody who was already carried or in a bag when they came into view
 	override void OnInit(IEntity owner)
 	{
 		super.OnInit(owner);
 		if (GetGame().InPlayMode() && Replication.IsClient())
-			GetGame().GetCallqueue().CallLater(BCL_RememberLifeState, BCL_INIT_DELAY_MS);
+			GetGame().GetCallqueue().CallLater(BCL_OnStreamedIn, BCL_STREAM_DELAY_MS);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void BCL_RememberLifeState()
+	protected void BCL_OnStreamedIn()
 	{
 		if (!GetOwner())
 			return;
 
-		BCL_Casualty.OnLifeStateChanged(GetOwner(), GetLifeState());
 		BCL_FollowerCompartment follower = BCL_FollowerCompartment.Cast(GetOwner().GetParent());
 		if (follower)
 			follower.ResolvePerformer();
-	}
 
-	//------------------------------------------------------------------------------------------------
-	override void OnLifeStateChanged(ECharacterLifeState previousLifeState, ECharacterLifeState newLifeState, bool isJIP)
-	{
-		super.OnLifeStateChanged(previousLifeState, newLifeState, isJIP);
-		BCL_Casualty.OnLifeStateChanged(GetOwner(), newLifeState);
+		BCL_Body.ResolveWaiting();
+		BCL_OnBagged();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override protected void OnDelete(IEntity owner)
 	{
-		BCL_Casualty.OnLifeStateChanged(owner, ECharacterLifeState.DEAD);
 		if (GetGame() && GetGame().InPlayMode())
 		{
 			BCL_FollowerCompartment follower = BCL_FollowerCompartment.Cast(owner.GetParent());
 			if (follower)
 				follower.OnPerformerDeleted();
+
+			// Somebody carries a body that is cleaned up
+			ACE_Carrying_HelperCompartment helper = ACE_Carrying_HelperCompartment.Cast(owner.GetParent());
+			if (helper && helper.BCL_HoldsBody() && !Replication.IsClient())
+			{
+				ACE_CarriableEntityComponent carry = ACE_CarriableEntityComponent.Cast(helper.FindComponent(ACE_CarriableEntityComponent));
+				if (carry)
+					carry.Release();
+			}
 		}
 
 		super.OnDelete(owner);

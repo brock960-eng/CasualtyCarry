@@ -226,6 +226,8 @@ class BCL_CharacterRig
 				m_Character.GetAnimation().SetBoneMatrix(m_Character, bone.m_iId, offset);
 			}
 		}
+
+		BCL_BodyBag.OnPosed(m_Character, this);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -303,6 +305,18 @@ class BCL_CharacterRig
 		SetHandPose(true, BCL_EHandPose.HANDLE, 0);
 		SetHandPose(false, BCL_EHandPose.HANDLE, 0);
 		m_fWeight = 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Forget what others have posed
+	void BCL_Reset()
+	{
+		vector identity[4];
+		Math3D.MatrixIdentity4(identity);
+		foreach (BCL_RigBone bone : m_aBones)
+		{
+			m_Character.GetAnimation().SetBoneMatrix(m_Character, bone.m_iId, identity);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------

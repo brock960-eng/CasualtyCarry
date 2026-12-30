@@ -1,11 +1,13 @@
 [ComponentEditorProps(category: "GameScripted/CasualtyCarry", description: "Folded litter that is carried on the back in a weapon slot")]
 class BCL_FoldedLitterComponentClass : ScriptComponentClass
 {
+	[Attribute("{6BC1A77E0D2F2003}Prefabs/Props/Military/BCL_Litter.et", UIWidgets.ResourceNamePicker, desc: "Unfolded litter", params: "et")]
+	ResourceName m_sLitterPrefab;
 }
 
 //------------------------------------------------------------------------------------------------
 //! The folded litter fits the weapon slots on the back because it has a weapon component without any muzzle.
-//! This places the bundle properly there and keeps it from being drawn like a weapon.
+//! This places the bundle properly there. Once drawn it is held in both hands, see BCL_LitterPlacingComponent.
 class BCL_FoldedLitterComponent : ScriptComponent
 {
 	// Size of the bundle. It is centered on its origin except that it lies on it.
@@ -22,6 +24,8 @@ class BCL_FoldedLitterComponent : ScriptComponent
 	protected static const float PACK_INSET = 0.17;		//!< From the outside of the backpack to the middle of the bundle
 	protected static const float CLEAR_OF_BELT = 0.34;	//!< Behind the pouches of the belt
 
+	protected static const float SET_DOWN_DISTANCE = 1;
+	protected static const string HAND_BONE = "RightHandProp";
 	protected static const string SPINE_BONE = "Spine5";	//!< Carries the backpack
 	protected static const string LEFT_BONE = "LeftShoulderBlade";
 	protected static const string RIGHT_BONE = "RightShoulderBlade";
@@ -139,6 +143,17 @@ class BCL_FoldedLitterComponent : ScriptComponent
 			return;
 
 		Animation animation = m_Character.GetAnimation();
+		if (owner.GetPivot() == animation.GetBoneIndex(HAND_BONE))
+		{
+			// Across both hands
+			vector inHands[4];
+			Math3D.AnglesToMatrix("90 0 0", inHands);
+			inHands[3] = "0 -0.112 0";
+			owner.SetLocalTransform(inHands);
+			owner.Update();
+			return;
+		}
+
 		TNodeId spine = animation.GetBoneIndex(SPINE_BONE);
 		if (owner.GetPivot() != spine)
 		{
@@ -159,31 +174,62 @@ class BCL_FoldedLitterComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Nothing to aim or fire, back it goes
 	protected void OnWeaponChanged(BaseWeaponComponent weapon)
 	{
 		if (!System.IsConsoleApp())
 			PlaceSoon();
-
-		WeaponSlotComponent slot = WeaponSlotComponent.Cast(weapon);
-		if (!slot || slot.GetWeaponEntity() != GetOwner())
-			return;
-
-		RplComponent rpl = RplComponent.Cast(m_Character.FindComponent(RplComponent));
-		if (!rpl || rpl.IsOwner())
-			GetGame().GetCallqueue().CallLater(PutAway, 0, false, m_Character);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! They may have chosen something else by now
-	protected void PutAway(ChimeraCharacter character)
+	//! In the hands rather than on the back
+	bool IsHeldBy(notnull ChimeraCharacter character)
 	{
-		if (!character || !character.GetCharacterController() || !character.GetWeaponManager())
-			return;
+		if (!character.GetWeaponManager())
+			return false;
 
 		WeaponSlotComponent slot = character.GetWeaponManager().GetCurrentSlot();
-		if (slot && slot.GetWeaponEntity() == GetOwner())
-			character.GetCharacterController().SelectWeapon(null);
+		return slot && slot.GetWeaponEntity() == GetOwner();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Out of the hands it is set down across the near end of where the litter will stand
+	protected void GetSetDown(vector place[4], out vector bundle[4])
+	{
+		bundle[0] = place[2];
+		bundle[1] = vector.Up;
+		bundle[2] = -place[0];
+		vector position = place[3] - place[2] * SET_DOWN_DISTANCE;
+		position[1] = BCL_Ground.GetHeight(position, GetOwner());
+		bundle[3] = position;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Authority: replace the bundle with an open litter
+	void Unfold(vector position, float yaw)
+	{
+		IEntity item = GetOwner();
+		EntitySpawnParams params = new EntitySpawnParams();
+		params.TransformMode = ETransformMode.WORLD;
+		BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, Vector(yaw, 0, 0).AnglesToVector(), params.Transform);
+		params.Transform[3] = position;
+		BCL_FoldedLitterComponentClass data = BCL_FoldedLitterComponentClass.Cast(GetComponentData(item));
+		BCL_LitterComponent litter = BCL_LitterComponent.Get(GetGame().SpawnEntityPrefab(Resource.Load(data.m_sLitterPrefab), item.GetWorld(), params));
+		if (!litter)
+			return;
+
+		vector bundle[4];
+		if (item.GetParent())
+			GetSetDown(params.Transform, bundle);
+		else
+			item.GetWorldTransform(bundle);
+
+		litter.Unfold(bundle);
+		InventoryStorageManagerComponent manager;
+		if (item.GetParent())
+			manager = InventoryStorageManagerComponent.Cast(item.GetParent().FindComponent(InventoryStorageManagerComponent));
+
+		if (!manager || !manager.TryDeleteItem(item))
+			RplComponent.DeleteRplEntity(item, false);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -247,23 +293,14 @@ modded class SCR_CharacterInventoryStorageComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! No number key for something that cannot be held
-	override int StoreItemToQuickSlot(notnull IEntity pItem, int iSlotIndex = -1, bool isForced = false)
-	{
-		if (BCL_FoldedLitterComponent.Get(pItem))
-			return -1;
-
-		return super.StoreItemToQuickSlot(pItem, iSlotIndex, isForced);
-	}
-
-	//------------------------------------------------------------------------------------------------
-	//! Equipping means slinging it on the back
+	//! Equipping means slinging it on the back first. From there it can be taken in the hands like a weapon.
 	override bool CanEquipItem_Inventory(notnull IEntity item)
 	{
 		if (BCL_FoldedLitterComponent.Get(item))
 		{
 			EquipedWeaponStorageComponent storage = EquipedWeaponStorageComponent.Cast(GetOwner().FindComponent(EquipedWeaponStorageComponent));
-			return storage && !storage.Contains(item) && storage.BCL_HasRoom(item);
+			if (storage && !storage.Contains(item) && storage.BCL_HasRoom(item))
+				return true;
 		}
 
 		return super.CanEquipItem_Inventory(item);
@@ -272,10 +309,11 @@ modded class SCR_CharacterInventoryStorageComponent
 	//------------------------------------------------------------------------------------------------
 	override bool UseItem(notnull IEntity item, ESlotFunction slotFunction = ESlotFunction.TYPE_GENERIC, SCR_EUseContext context = SCR_EUseContext.FROM_QUICKSLOT)
 	{
-		if (BCL_FoldedLitterComponent.Get(item))
+		EquipedWeaponStorageComponent storage = EquipedWeaponStorageComponent.Cast(GetWeaponStorage());
+		if (context != SCR_EUseContext.FROM_QUICKSLOT && BCL_FoldedLitterComponent.Get(item) && storage && !storage.Contains(item) && storage.BCL_HasRoom(item))
 		{
 			SCR_InventoryStorageManagerComponent manager = SCR_InventoryStorageManagerComponent.Cast(GetOwner().FindComponent(SCR_InventoryStorageManagerComponent));
-			return manager && CanEquipItem_Inventory(item) && manager.TryMoveItemToStorage(item, GetWeaponStorage());
+			return manager && manager.TryMoveItemToStorage(item, storage);
 		}
 
 		return super.UseItem(item, slotFunction, context);

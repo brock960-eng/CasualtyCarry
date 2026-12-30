@@ -29,7 +29,7 @@ GenericEntity : "{C95E11C60810F432}Prefabs/Items/Core/Item_Base.et" {
    Attributes SCR_ItemAttributeCollection "{5222EB4D0A2B466B}" {
     ItemDisplayName SCR_InventoryUIInfo "{5222EB4D07D865FA}" {
      Name "Folding litter"
-     Description "Quad-fold litter for moving casualties. Fits the launcher slot on the back or a large backpack. Put it on the ground and unfold it. Two people carry it 35% faster than one person can carry a casualty, four people 50% faster."
+     Description "Quad-fold litter for moving casualties. Fits the launcher slot on the back or a large backpack. Take it in the hands to see where it will stand and place it, or put it on the ground and unfold it. Two people carry it 35% faster than one person can carry a casualty, four people 70% faster."
     }
     ItemPhysAttributes ItemPhysicalAttributes PhysicalAttributes {
      Weight 7
@@ -37,21 +37,63 @@ GenericEntity : "{C95E11C60810F432}Prefabs/Items/Core/Item_Base.et" {
      ItemDimensions 20 20 20
      ItemVolume 7500
     }
+    ItemAnimationAttributes ItemAnimationAttributes "{6BC1A77E0D2F6F08}" {
+     IkSettings {
+      ItemIKSettings "{6BC1A77E0D2F6F09}" {
+       InAds 0
+       OutAds 0
+       MovementSpeedRange 0 1
+       IkSettingsStand 0x6 0
+       IkSettingsCrouch 0x6 0
+       IkSettingsProne 0x6 0
+      }
+     }
+     AnimationInstance "{AF06D3F738A50403}anims/workspaces/player/player_main_heavy.asi"
+     AnimationIKPose "{5EF679CCFE1123FD}Assets/Weapons/Explosives/Mine_M15AT/anims/p_mine_ik.anm"
+    }
     CustomAttributes {
      PreviewRenderAttributes "{6BC1A77E0D2F6F01}" {
       CameraOrbitAngles 25 -50 0
       CameraDistanceToItem 1.2
       FOV 40
      }
+     CharacterModifierAttributes "{6BC1A77E0D2F6F0A}" {
+      StanceLimits 0.05 1
+      SpeedLimit 1.6
+      AllowGadgetUse 0
+      AllowJumping 0
+     }
     }
    }
   }
   BCL_FoldedLitterComponent "{6BC1A77E0D2F6F07}" {
   }
+  BCL_LitterPlacingComponent "{6BC1A77E0D2F6F0B}" {
+   m_fMaxAllowedTilt 35
+   m_eIgnoredPhysicsLayers 424148992
+   m_eMeasurementMethod FROM_ORIGIN
+   m_sPreviewObject "{6BC1A77E0D2F3001}Assets/CasualtyCarry/Litter/BCL_Litter.xob"
+   m_fMaxPlacementDistance 1.9
+   m_ePlacementType XZ_FIXED
+  }
+  WeaponAnimationComponent "{6BC1A77E0D2F6F0C}" {
+   AnimInjection AnimationAttachmentInfo "{6BC1A77E0D2F6F0D}" {
+    AnimGraph "{0292B12F97C52891}Assets/Weapons/Explosives/workspace/M15AT_mine.agr"
+    AnimInstance "{6B45479C2EB8C5AA}Assets/Weapons/Explosives/workspace/M15AT_player.asi"
+    BindingName "Heavy"
+   }
+   AnimGraph "{0292B12F97C52891}Assets/Weapons/Explosives/workspace/M15AT_mine.agr"
+   AnimInstance "{CD76B2501A263ED9}Assets/Weapons/Explosives/workspace/M15AT_weapon.asi"
+   BindWithInjection 1
+   AutoVariablesBind 1
+   ResetOnDeactivation 1
+   DeactivationDelay 0
+  }
   SignalsManagerComponent "{6BC1A77E0D2F6F06}" {
   }
   WeaponComponent "{6BC1A77E0D2F6F04}" {
    WeaponSlotType "primary"
+   AllowedRaise "Only lowered"
    UIInfo WeaponUIInfo "{6BC1A77E0D2F6F05}" {
     Name "Folding litter"
    }

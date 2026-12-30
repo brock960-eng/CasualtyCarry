@@ -16,6 +16,90 @@ SCR_ChimeraCharacter {
      CanAggregate 1
      "Sort Priority" 13
     }
+    BCL_LoadLitterUserAction "{6BC1A77E0D2F400F}" {
+     ParentContextList {
+      "LowerTorso" "Chest"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4010}" {
+      Name "Place casualty on litter"
+     }
+     ActionTitle "Place casualty on litter"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 15
+    }
+    BCL_LeaveLitterUserAction "{6BC1A77E0D2F4003}" {
+     ParentContextList {
+      "LowerTorso" "Chest"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4004}" {
+      Name "Remove from litter"
+     }
+     ActionTitle "Remove from litter"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 14
+    }
+    BCL_LitterCPRUserAction "{6BC1A77E0D2F4005}" {
+     ParentContextList {
+      "Chest"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4006}" {
+      Name "#ACE_Medical-CPRAction"
+     }
+     ActionTitle "Perform CPR"
+     VisibilityRange 3
+     Duration 1
+     "Sort Priority" 10
+    }
+    BCL_LitterClearVomitUserAction "{6BC1A77E0D2F4007}" {
+     ParentContextList {
+      "Head"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4008}" {
+      Name "#ACE_Medical-UserAction_ClearVomit"
+     }
+     ActionTitle "Clear vomit"
+     VisibilityRange 3
+     Duration 1
+     "Sort Priority" 101
+    }
+    BCL_LitterTiltHeadUserAction "{6BC1A77E0D2F4009}" {
+     ParentContextList {
+      "Head"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F400A}" {
+      Name "#ACE_Medical-UserAction_TiltHead"
+     }
+     ActionTitle "Tilt head"
+     VisibilityRange 3
+     Duration 1
+     "Sort Priority" 102
+    }
+    BCL_PutInBagUserAction "{6BC1A77E0D2F400B}" {
+     ParentContextList {
+      "LowerTorso" "Chest"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F400C}" {
+      Name "Put in body bag"
+     }
+     ActionTitle "Put in body bag"
+     VisibilityRange 3
+     Duration 4
+     "Sort Priority" 16
+    }
+    BCL_OpenBagUserAction "{6BC1A77E0D2F400D}" {
+     ParentContextList {
+      "LowerTorso" "Chest"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F400E}" {
+      Name "Take out of body bag"
+     }
+     ActionTitle "Take out of body bag"
+     VisibilityRange 3
+     Duration 2
+     "Sort Priority" 17
+    }
    }
   }
  }
