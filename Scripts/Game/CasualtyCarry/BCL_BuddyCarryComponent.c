@@ -4,16 +4,21 @@
 modded class ACE_CarriableAnimationHelperComponent
 {
 	protected bool m_bBCL_Buddy;
+	protected float m_fBCL_Settled;		//!< Since the last thing happened, other than walking
+	protected ref BCL_GroundProbe m_BCL_RearGround = new BCL_GroundProbe();
+
+	protected static const float BCL_SETTLE_S = 3;
 
 	protected static const float BCL_REAR_DISTANCE = 0.98;		//!< Close enough for the arms to reach around the casualty
 	protected static const float BCL_GRIP_BEHIND_KNEE = 0.1;
 	protected static const int BCL_SLOT_REAR = 1;
 
 	//------------------------------------------------------------------------------------------------
-	//! True while a single person is carrying in an upright stance and could use some help
+	//! True while a single person is carrying a casualty in an upright stance and could use some help.
+	//! Prisoners are led with the same component, but are none of our business.
 	bool BCL_CanAssist()
 	{
-		return m_pCarrier && m_bCarrierAllowStandStance && m_pOwner.GetPerformer() && !BCL_GetFollower(BCL_SLOT_REAR);
+		return m_pCarrier && m_bCarrierAllowStandStance && ACE_Carrying_HelperCompartment.Cast(m_pOwner) && BCL_Casualty.IsPatient(m_pOwner.GetPerformer()) && !BCL_GetFollower(BCL_SLOT_REAR);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -22,6 +27,20 @@ modded class ACE_CarriableAnimationHelperComponent
 	{
 		if (BCL_CanAssist() && assistant != m_pCarrier)
 			BCL_FollowerCompartment.Create(ACE_EAnimationHelperID.BCL_BEARER, assistant, this, BCL_SLOT_REAR);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void BCL_Wake()
+	{
+		m_fBCL_Settled = 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void BCL_OnEquipmentChanged(IEntity character)
+	{
+		super.BCL_OnEquipmentChanged(character);
+		if (m_mBCL_Weapons.Get(character))
+			BCL_Wake();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -100,15 +119,27 @@ modded class ACE_CarriableAnimationHelperComponent
 		if (!m_bBCL_Buddy || !m_pCarrier || !follower)
 			return;
 
+		m_fBCL_Settled += timeSlice;
+		bool steady = m_fBCL_Settled > BCL_SETTLE_S && follower.IsSeated();
+		if (!BCL_ShouldUpdate(timeSlice, steady))
+			return;
+
 		vector frame[4];
 		BCL_GetCarryFrame(timeSlice, frame);
+
+		// Only the leader still moves, their hands have to stay where they are
+		if (BCL_IsStill(steady))
+		{
+			BCL_PoseLeader(frame, timeSlice);
+			return;
+		}
 
 		// The rear bearer stands on their own piece of ground
 		vector rearTransform[4];
 		Math3D.MatrixCopy(frame, rearTransform);
 		vector leaderPos = frame[3];
 		vector rearPos = leaderPos - frame[2] * BCL_REAR_DISTANCE;
-		float slope = Math.Clamp(BCL_Ground.GetHeight(rearPos, m_pCarrier) - leaderPos[1], -0.6, 0.6);
+		float slope = Math.Clamp(m_BCL_RearGround.GetHeight(rearPos, m_pCarrier) - leaderPos[1], -0.6, 0.6);
 		rearPos[1] = leaderPos[1] + slope;
 		rearTransform[3] = rearPos;
 		BCL_PlaceOn(m_pCarrier, follower, rearTransform);
@@ -178,7 +209,18 @@ modded class ACE_CarriableAnimationHelperComponent
 		rig.Begin(timeSlice);
 		vector hips = rig.ToModel(BCL_BuddyPoint(frame, slope, "0 0.78 -0.42"));
 		rig.SetTorso(hips, "0 0.68 -0.73", "0 0.73 0.68", "0 0.9 -0.44", "0 0.44 0.9");
-		rig.SetHead("0.3 0.72 0.45", "0.1 -0.5 0.8");
+
+		// Limp, the head rolls and the legs swing with the steps
+		float sway, bob;
+		BCL_FollowerCompartment follower = BCL_GetFollower(BCL_SLOT_REAR);
+		if (follower && follower.GetPerformer())
+		{
+			BCL_Gait gait = BCL_GetGait(follower.GetPerformer());
+			sway = gait.GetSway();
+			bob = gait.GetBob();
+		}
+
+		rig.SetHead(Vector(0.3 + 0.07 * sway, 0.72, 0.45), Vector(0.1 + 0.05 * sway, -0.5 + 0.05 * bob, 0.8));
 
 		for (int i; i < 2; i++)
 		{
@@ -191,7 +233,7 @@ modded class ACE_CarriableAnimationHelperComponent
 			vector wrist = rig.ToModel(BCL_BuddyPoint(frame, slope, Vector(side * 0.15, 0.95, -0.37)));
 			rig.SetArm(left, wrist, Vector(side, 0.25, 0), Vector(-side * 0.5, -0.35, 0.7), "0 -0.9 -0.4");
 
-			vector ankle = rig.ToModel(BCL_BuddyPoint(frame, slope, Vector(side * 0.31, 0.58, 0.12)));
+			vector ankle = rig.ToModel(BCL_BuddyPoint(frame, slope, Vector(side * 0.31 + 0.02 * sway, 0.58 + 0.012 * bob, 0.12)));
 			rig.SetLeg(left, ankle, Vector(side * 0.35, 1, 0.5), Vector(side * 0.25, -0.45, 1), "0 1 0.4");
 		}
 
@@ -202,12 +244,12 @@ modded class ACE_CarriableAnimationHelperComponent
 	//! Arms below the armpits of the casualty, hands on their chest
 	protected void BCL_PoseRear(notnull IEntity rear, vector frame[4], float slope, float timeSlice)
 	{
-		BCL_Gait gait = BCL_GetGait(rear);
-		gait.Update(rear, timeSlice);
-
 		BCL_CharacterRig rig = BCL_GetRig(rear);
 		if (!rig)
 			return;
+
+		BCL_Gait gait = BCL_GetGait(rear);
+		gait.Update(rear, timeSlice);
 
 		// Keeps the rifle on the back visible, both hands are needed here
 		BCL_HeldWeapon weapon = BCL_GetHeldWeapon(rear);

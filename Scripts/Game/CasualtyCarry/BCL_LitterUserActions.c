@@ -39,7 +39,8 @@ class BCL_GrabLitterUserAction : BCL_LitterUserAction
 	{
 		super.PerformAction(pOwnerEntity, pUserEntity);
 		SCR_ChimeraCharacter user = SCR_ChimeraCharacter.Cast(pUserEntity);
-		if (user)
+		string reason;
+		if (user && BCL_AssistCarryUserAction.BCL_CanTakeHold(user, reason))
 			GetLitter().Grab(user, m_bFront);
 	}
 }
@@ -48,82 +49,37 @@ class BCL_GrabLitterUserAction : BCL_LitterUserAction
 //! Puts the casualty the user is carrying, or else the closest one, on the litter
 class BCL_LoadLitterUserAction : BCL_LitterUserAction
 {
-	protected SCR_ChimeraCharacter m_Closest;
-	protected float m_fClosestDistance;
-	protected float m_fNextSearch;
-
 	//------------------------------------------------------------------------------------------------
-	protected bool OnEntityFound(IEntity entity)
-	{
-		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(entity);
-		if (!character || character.GetParent() || character.IsInVehicle())
-			return true;
-
-		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(character.GetCharacterController());
-		if (!controller || controller.GetLifeState() == ECharacterLifeState.ALIVE || controller.ACE_IsCarried())
-			return true;
-
-		float distance = vector.DistanceSq(character.GetOrigin(), GetOwner().GetOrigin());
-		if (m_Closest && distance >= m_fClosestDistance)
-			return true;
-
-		m_Closest = character;
-		m_fClosestDistance = distance;
-		return true;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected SCR_ChimeraCharacter FindClosest(bool force = false)
-	{
-		float time = GetGame().GetWorld().GetWorldTime();
-		if (!force && time < m_fNextSearch)
-			return m_Closest;
-
-		m_fNextSearch = time + 300;
-		m_Closest = null;
-		GetGame().GetWorld().QueryEntitiesBySphere(GetOwner().GetOrigin(), BCL_LitterComponent.CASUALTY_SEARCH_RADIUS, OnEntityFound, null, EQueryEntitiesFlags.DYNAMIC);
-		return m_Closest;
-	}
-
-	//------------------------------------------------------------------------------------------------
-	protected bool IsCarrying(IEntity user)
+	protected SCR_ChimeraCharacter FindCasualty(IEntity user)
 	{
 		SCR_ChimeraCharacter character = SCR_ChimeraCharacter.Cast(user);
 		if (!character)
-			return false;
+			return null;
 
+		SCR_ChimeraCharacter carried = BCL_Casualty.GetCarriedBy(character);
+		if (carried)
+			return carried;
+
+		// Leading a prisoner or holding something else
 		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(character.GetCharacterController());
-		return controller && controller.ACE_IsCarrier();
+		if (!controller || controller.ACE_IsCarrier())
+			return null;
+
+		return BCL_Casualty.FindClosest(GetOwner().GetOrigin(), BCL_LitterComponent.CASUALTY_SEARCH_RADIUS);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override bool CanBeShownScript(IEntity user)
 	{
 		BCL_LitterComponent litter = GetLitter();
-		if (!litter || litter.IsOccupied() || !litter.IsIdle())
-			return false;
-
-		return IsCarrying(user) || FindClosest();
+		return litter && !litter.IsOccupied() && litter.IsIdle() && FindCasualty(user);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	override void PerformAction(IEntity pOwnerEntity, IEntity pUserEntity)
 	{
 		super.PerformAction(pOwnerEntity, pUserEntity);
-		SCR_ChimeraCharacter casualty;
-		if (IsCarrying(pUserEntity))
-		{
-			SCR_ChimeraCharacter user = SCR_ChimeraCharacter.Cast(pUserEntity);
-			SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(user.GetCharacterController());
-			ACE_AnimationHelperCompartment helper = ACE_AnimationHelperCompartment.Cast(controller.ACE_GetCarried());
-			if (helper)
-				casualty = helper.GetPerformer();
-		}
-		else
-		{
-			casualty = FindClosest(true);
-		}
-
+		SCR_ChimeraCharacter casualty = FindCasualty(pUserEntity);
 		if (casualty)
 			GetLitter().Load(casualty, SCR_ChimeraCharacter.Cast(pUserEntity));
 	}
@@ -143,7 +99,7 @@ class BCL_UnloadLitterUserAction : BCL_LitterUserAction
 	override void PerformAction(IEntity pOwnerEntity, IEntity pUserEntity)
 	{
 		super.PerformAction(pOwnerEntity, pUserEntity);
-		GetLitter().Unload();
+		GetLitter().Unload(SCR_ChimeraCharacter.Cast(pUserEntity));
 	}
 }
 

@@ -12,6 +12,7 @@ class BCL_HeldWeapon
 	protected vector m_aSlung[4];	//!< Transform on the back, relative to the pivot
 	protected float m_fBlend;		//!< 0 on the back, 1 in the hand
 	protected float m_fSearchDelay;
+	protected int m_iSearches;
 	protected BCL_EHandPose m_ePose = BCL_EHandPose.RIFLE;
 	protected float m_fLength;
 	protected bool m_bHoldable;		//!< Rifles only
@@ -23,6 +24,7 @@ class BCL_HeldWeapon
 	protected static const vector BACK_OFFSET = "0.05 -0.3 0.05";
 	protected static const float BLEND_TIME_S = 0.5;
 	protected static const float SEARCH_INTERVAL_S = 0.5;
+	protected static const int SEARCH_TRIES = 8;	//!< It takes a moment to put a weapon on the back
 
 	//------------------------------------------------------------------------------------------------
 	void BCL_HeldWeapon(notnull IEntity character)
@@ -37,15 +39,22 @@ class BCL_HeldWeapon
 	{
 		// Drawn, dropped or handed over in the meantime
 		if (m_Weapon && !IsSlung(m_Weapon, m_iPivot))
+		{
 			Forget();
+			Refresh();
+		}
 
 		if (!m_Weapon)
 		{
+			if (m_iSearches >= SEARCH_TRIES)
+				return 0;
+
 			m_fSearchDelay -= timeSlice;
 			if (m_fSearchDelay > 0)
 				return 0;
 
 			m_fSearchDelay = SEARCH_INTERVAL_S;
+			m_iSearches++;
 			if (!FindWeapon())
 				return 0;
 		}
@@ -69,6 +78,14 @@ class BCL_HeldWeapon
 		}
 
 		return GetBlend();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Look for a weapon again
+	void Refresh()
+	{
+		m_iSearches = 0;
+		m_fSearchDelay = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -260,7 +277,7 @@ class BCL_HeldWeapon
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static bool IsLongGun(notnull IEntity weapon)
+	static bool IsLongGun(notnull IEntity weapon)
 	{
 		BaseWeaponComponent component = BaseWeaponComponent.Cast(weapon.FindComponent(BaseWeaponComponent));
 		if (!component)
@@ -283,7 +300,7 @@ class BCL_HeldWeapon
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static void GetOrientation(vector muzzle, vector top, out vector mat[4])
+	static void GetOrientation(vector muzzle, vector top, out vector mat[4])
 	{
 		mat[2] = muzzle.Normalized();
 		mat[1] = BCL_CharacterRig.Perpendicular(top, mat[2]);
@@ -292,7 +309,7 @@ class BCL_HeldWeapon
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static void BlendTransform(vector from[4], vector to[4], float weight, out vector result[4])
+	static void BlendTransform(vector from[4], vector to[4], float weight, out vector result[4])
 	{
 		vector rotationFrom[3], rotationTo[3];
 		for (int i; i < 3; i++)

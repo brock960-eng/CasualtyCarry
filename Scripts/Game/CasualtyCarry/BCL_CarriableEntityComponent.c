@@ -10,6 +10,13 @@ modded class ACE_CarriableEntityComponent
 	protected ref map<IEntity, ref BCL_HeldWeapon> m_mBCL_Weapons = new map<IEntity, ref BCL_HeldWeapon>();
 	protected vector m_vBCL_Heading;	//!< Heading of the carry, trails behind the leader when turning
 	protected bool m_bBCL_HasHeading;
+	protected bool m_bBCL_Seen = true;	//!< The local player can see poses
+	protected float m_fBCL_Waited;		//!< Since the last update
+	protected float m_fBCL_Still;		//!< Since the leader last moved
+	protected bool m_bBCL_Listening;
+	protected vector m_vBCL_LastPosition;	//!< Of the leader when they last moved
+	protected vector m_vBCL_LastForward;
+	protected bool m_bBCL_OwnerHandlers;	//!< Input of the local player is limited by this carry
 
 	static const int BCL_SLOT_CASUALTY = 100;
 	static const int BCL_SLOT_LOADER = 50;	//!< Puts the casualty on the litter
@@ -20,6 +27,147 @@ modded class ACE_CarriableEntityComponent
 	static const float BCL_SPEED_FOUR = 0.75;	//!< +50 %
 	protected static const float BCL_TURN_SMOOTHING = 6;
 	protected static const float BCL_MIN_TRAIL_DOT = 0.8;
+	protected static const float BCL_UNSEEN_STEP = 0.1;		//!< Metres the leader walks before others are moved along again
+	protected static const float BCL_SEEN_STEP = 0.004;
+	protected static const float BCL_REST_S = 1.2;			//!< For steps and turns to come to an end
+
+	//------------------------------------------------------------------------------------------------
+	//! Something has happened, look at it again. Litters rest in between.
+	void BCL_Wake();
+
+	//------------------------------------------------------------------------------------------------
+	//! Clothes or weapons of somebody have changed
+	protected void BCL_OnEquipmentChanged(IEntity character)
+	{
+		BCL_HeldWeapon weapon = m_mBCL_Weapons.Get(character);
+		if (weapon)
+			weapon.Refresh();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Far away, out of sight and on dedicated servers it is enough to follow the leader now and then
+	//! \param[inout] timeSlice time since the last update
+	//! \param[in] steady nothing moves but the leader
+	//! \param[in] closely every frame, for the last look before resting
+	protected bool BCL_ShouldUpdate(inout float timeSlice, bool steady, bool closely = false)
+	{
+		m_fBCL_Waited += timeSlice;
+		bool wasSeen = m_bBCL_Seen;
+		float interval = BCL_View.GetInterval(GetOwner().GetOrigin(), m_bBCL_Seen);
+		if (closely && !System.IsConsoleApp())
+		{
+			m_bBCL_Seen = true;
+			interval = 0;
+		}
+
+		if (m_fBCL_Waited < interval)
+			return false;
+
+		timeSlice = m_fBCL_Waited;
+		m_fBCL_Waited = 0;
+		m_fBCL_Still += timeSlice;
+
+		// Poses may be missing or old
+		if (m_bBCL_Seen && !wasSeen)
+			m_fBCL_Still = 0;
+
+		if (!m_pCarrier)
+			return true;
+
+		float step = BCL_UNSEEN_STEP;
+		if (m_bBCL_Seen)
+			step = BCL_SEEN_STEP;
+
+		vector leader[4];
+		m_pCarrier.GetWorldTransform(leader);
+		if (vector.DistanceSq(leader[3], m_vBCL_LastPosition) > step * step || vector.DistanceSq(leader[2], m_vBCL_LastForward) > step * step)
+		{
+			m_vBCL_LastPosition = leader[3];
+			m_vBCL_LastForward = leader[2];
+			m_fBCL_Still = 0;
+		}
+
+		return m_bBCL_Seen || !BCL_IsStill(steady);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The leader stands and everybody else has come to rest
+	protected bool BCL_IsStill(bool steady)
+	{
+		return steady && m_fBCL_Still > BCL_REST_S;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Only while somebody takes part whose weapons or clothes matter
+	protected void BCL_UpdateListening()
+	{
+		bool listen = !System.IsConsoleApp() && (m_pCarrier || !m_aBCL_Followers.IsEmpty());
+		if (listen == m_bBCL_Listening)
+			return;
+
+		m_bBCL_Listening = listen;
+		if (listen)
+			BCL_Equipment.GetOnChanged().Insert(BCL_OnEquipmentChanged);
+		else
+			BCL_Equipment.GetOnChanged().Remove(BCL_OnEquipmentChanged);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void AttachHandlersOwner()
+	{
+		super.AttachHandlersOwner();
+		m_bBCL_OwnerHandlers = true;
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		if (controller)
+			controller.m_OnControlledEntityChanged.Insert(BCL_OnControlledEntityChanged);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void DetachHandlersOwner()
+	{
+		super.DetachHandlersOwner();
+		m_bBCL_OwnerHandlers = false;
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		if (controller)
+			controller.m_OnControlledEntityChanged.Remove(BCL_OnControlledEntityChanged);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! ACE leaves the input of a player limited when the carrier stopped being theirs before they let go,
+	//! such as after death and respawn
+	override protected void OnCarrierChanged()
+	{
+		super.OnCarrierChanged();
+		if (m_bBCL_OwnerHandlers && (!m_pCarrier || !m_pCarrier.GetRplComponent() || !m_pCarrier.GetRplComponent().IsOwner()))
+			DetachHandlersOwner();
+
+		BCL_UpdateListening();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The player who leads became a spectator or was given another character
+	protected void BCL_OnControlledEntityChanged(IEntity from, IEntity to)
+	{
+		if (!m_bBCL_OwnerHandlers || to == m_pCarrier)
+			return;
+
+		DetachHandlersOwner();
+		RplComponent rpl = RplComponent.Cast(GetOwner().FindComponent(RplComponent));
+		if (rpl && rpl.IsOwner())
+			Rpc(Release);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnDelete(IEntity owner)
+	{
+		if (m_bBCL_OwnerHandlers && GetGame() && GetGame().GetInputManager())
+			DetachHandlersOwner();
+
+		if (m_bBCL_Listening)
+			BCL_Equipment.GetOnChanged().Remove(BCL_OnEquipmentChanged);
+
+		super.OnDelete(owner);
+	}
 
 	//------------------------------------------------------------------------------------------------
 	void BCL_AddFollower(notnull BCL_FollowerCompartment follower)
@@ -28,6 +176,8 @@ modded class ACE_CarriableEntityComponent
 			return;
 
 		m_aBCL_Followers.Insert(follower);
+		BCL_UpdateListening();
+		BCL_Wake();
 		BCL_OnFollowersChanged();
 	}
 
@@ -38,6 +188,8 @@ modded class ACE_CarriableEntityComponent
 			return;
 
 		m_aBCL_Followers.RemoveItem(follower);
+		BCL_UpdateListening();
+		BCL_Wake();
 		if (!BCL_KeepsPose(follower.GetPerformer()))
 			BCL_ReleaseRig(follower.GetPerformer());
 
@@ -144,10 +296,10 @@ modded class ACE_CarriableEntityComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Null on dedicated servers, nobody can see poses there
+	//! Null on dedicated servers and out of sight, nobody can see poses there
 	protected BCL_CharacterRig BCL_GetRig(IEntity character)
 	{
-		if (!character || System.IsConsoleApp())
+		if (!character || !m_bBCL_Seen || System.IsConsoleApp())
 			return null;
 
 		BCL_CharacterRig rig = m_mBCL_Rigs.Get(character);

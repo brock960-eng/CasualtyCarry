@@ -44,6 +44,9 @@ class BCL_RigBone
 	int m_iParent;
 	bool m_bDriven;
 	bool m_bWasDriven;
+	bool m_bRead;			//!< Local matrix is from this frame
+	bool m_bOutdated;		//!< Model matrix has to be worked out again
+	int m_iLastChild;		//!< What hangs on it follows without gaps
 	vector m_aLocal[4];		//!< Relative to the parent, as animated by the game
 	vector m_aModel[4];		//!< Result after our adjustments
 	vector m_aOffset[4];	//!< Adjustment handed to the engine
@@ -62,39 +65,65 @@ class BCL_CharacterRig
 	protected ref array<TNodeId> m_aFingersLeft = {};
 	protected ref array<TNodeId> m_aFingersRight = {};
 	protected float m_fWeight;
+	protected vector m_aRoot[4];
+	protected ref array<BCL_EHandPose> m_aHandPoses = {BCL_EHandPose.HANDLE, BCL_EHandPose.HANDLE};
+	protected ref array<float> m_aHandWeights = {0, 0};
+	protected ref array<vector> m_aHandProbes = {vector.Zero, vector.Zero};	//!< Of a finger as animated when they were posed
 
-	protected static const ref array<string> BONE_NAMES = {
-		"Hips", "Spine1", "Spine2", "Spine3", "Spine4", "Spine5", "Neck1", "Neck2", "Neck3", "Head",
-		"LeftShoulder", "LeftArm", "LeftArmTwist", "LeftForeArm", "LeftForeArmTwist", "LeftHand",
-		"RightShoulder", "RightArm", "RightArmTwist", "RightForeArm", "RightForeArmTwist", "RightHand",
-		"LeftLeg", "LeftLegTwist", "LeftKnee", "LeftKneeTwist", "LeftFoot",
-		"RightLeg", "RightLegTwist", "RightKnee", "RightKneeTwist", "RightFoot"
-	};
-	protected static const ref array<int> BONE_PARENTS = {
-		-1, 0, 1, 2, 3, 4, 5, 6, 7, 8,
-		5, 10, 11, 12, 13, 14,
-		5, 16, 17, 18, 19, 20,
-		0, 22, 23, 24, 25,
-		0, 27, 28, 29, 30
-	};
+	protected static const int PROBE_FINGER = 9;
+
+	// Made when first needed, see BCL_HandPose
+	protected static ref array<string> s_aBoneNames;
+	protected static ref array<int> s_aBoneParents;
 	protected static const float BLEND_TIME_S = 0.35;
+
+	//------------------------------------------------------------------------------------------------
+	protected static void CreateLists()
+	{
+		if (s_aBoneNames)
+			return;
+
+		s_aBoneNames = {
+			"Hips", "Spine1", "Spine2", "Spine3", "Spine4", "Spine5", "Neck1", "Neck2", "Neck3", "Head",
+			"LeftShoulder", "LeftArm", "LeftArmTwist", "LeftForeArm", "LeftForeArmTwist", "LeftHand",
+			"RightShoulder", "RightArm", "RightArmTwist", "RightForeArm", "RightForeArmTwist", "RightHand",
+			"LeftLeg", "LeftLegTwist", "LeftKnee", "LeftKneeTwist", "LeftFoot",
+			"RightLeg", "RightLegTwist", "RightKnee", "RightKneeTwist", "RightFoot"
+		};
+		s_aBoneParents = {
+			-1, 0, 1, 2, 3, 4, 5, 6, 7, 8,
+			5, 10, 11, 12, 13, 14,
+			5, 16, 17, 18, 19, 20,
+			0, 22, 23, 24, 25,
+			0, 27, 28, 29, 30
+		};
+	}
 
 	//------------------------------------------------------------------------------------------------
 	void BCL_CharacterRig(notnull IEntity character)
 	{
 		m_Character = character;
+		CreateLists();
+
 		Animation animation = character.GetAnimation();
 		m_iRootId = animation.GetBoneIndex("Root");
 
-		foreach (int i, string name : BONE_NAMES)
+		foreach (int i, string name : s_aBoneNames)
 		{
 			BCL_RigBone bone = new BCL_RigBone();
 			bone.m_iId = animation.GetBoneIndex(name);
-			bone.m_iParent = BONE_PARENTS[i];
+			bone.m_iParent = s_aBoneParents[i];
+			bone.m_iLastChild = i;
 			m_aBones.Insert(bone);
 		}
 
-		foreach (string finger : BCL_HandPose.BONES)
+		for (int j = s_aBoneNames.Count() - 1; j > 0; j--)
+		{
+			BCL_RigBone parent = m_aBones[s_aBoneParents[j]];
+			parent.m_iLastChild = Math.Max(parent.m_iLastChild, m_aBones[j].m_iLastChild);
+		}
+
+		foreach (string finger : BCL_HandPose.GetBones())
 		{
 			m_aFingersLeft.Insert(animation.GetBoneIndex("LeftHand" + finger));
 			m_aFingersRight.Insert(animation.GetBoneIndex("RightHand" + finger));
@@ -160,12 +189,13 @@ class BCL_CharacterRig
 
 		foreach (BCL_RigBone bone : m_aBones)
 		{
-			m_Character.GetAnimation().GetBoneLocalMatrix(bone.m_iId, bone.m_aLocal);
 			bone.m_bWasDriven = bone.m_bDriven;
 			bone.m_bDriven = false;
+			bone.m_bRead = false;
+			bone.m_bOutdated = true;
 		}
 
-		UpdateFrom(0);
+		m_Character.GetAnimation().GetBoneMatrix(m_iRootId, m_aRoot);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -199,6 +229,60 @@ class BCL_CharacterRig
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Remember how the bones are turned now, in world space
+	static void StorePose(notnull IEntity character, notnull array<vector> pose)
+	{
+		CreateLists();
+		pose.Clear();
+		Animation animation = character.GetAnimation();
+		vector world[4], bone[4];
+		character.GetWorldTransform(world);
+		foreach (string name : s_aBoneNames)
+		{
+			animation.GetBoneMatrix(animation.GetBoneIndex(name), bone);
+			for (int i; i < 3; i++)
+			{
+				vector axis = bone[i];
+				pose.Insert(axis.Multiply3(world));
+			}
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Mix a stored pose into the current one, the hips stay where they are. Call after posing.
+	//! \param[in] weight 1 for the stored pose only
+	void BlendStoredPose(notnull array<vector> pose, float weight)
+	{
+		if (pose.Count() < m_aBones.Count() * 3)
+			return;
+
+		vector current[4], stored[4], offset[4], mixed[4];
+		array<vector> posed = {};
+		foreach (int boneIndex, BCL_RigBone bone : m_aBones)
+		{
+			Refresh(boneIndex);
+			for (int i; i < 3; i++)
+				posed.Insert(bone.m_aModel[i]);
+		}
+
+		for (int index, count = m_aBones.Count(); index < count; index++)
+		{
+			for (int i; i < 3; i++)
+			{
+				current[i] = posed[index * 3 + i];
+				stored[i] = ToModelDir(pose[index * 3 + i]);
+			}
+
+			current[3] = vector.Zero;
+			stored[3] = vector.Zero;
+			Math3D.MatrixInvMultiply4(current, stored, offset);
+			BlendOffset(offset, weight);
+			Math3D.MatrixMultiply4(current, offset, mixed);
+			SetRotation(index, mixed[0], mixed[1], mixed[2]);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Give the character back to the animations of the game
 	void Release()
 	{
@@ -209,6 +293,9 @@ class BCL_CharacterRig
 		Math3D.MatrixIdentity4(identity);
 		foreach (BCL_RigBone bone : m_aBones)
 		{
+			if (!bone.m_bDriven)
+				continue;
+
 			m_Character.GetAnimation().SetBoneMatrix(m_Character, bone.m_iId, identity);
 			bone.m_bDriven = false;
 		}
@@ -237,60 +324,76 @@ class BCL_CharacterRig
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Recalculate the model matrices, starting from the given bone
-	protected void UpdateFrom(int first)
+	//! Everything that hangs on a bone has to be looked at again before it is used.
+	//! What hangs on an outdated bone is always outdated itself.
+	protected void Invalidate(int index)
 	{
-		vector parentMat[4], natural[4];
-		for (int i = first, count = m_aBones.Count(); i < count; i++)
+		int last = m_aBones[index].m_iLastChild;
+		for (int i = index + 1; i <= last; i++)
 		{
 			BCL_RigBone bone = m_aBones[i];
-			if (i == first && bone.m_bDriven)
-				continue;
-
-			if (first > 0 && !IsDescendant(i, first))
-				continue;
-
-			GetParentMatrix(bone, parentMat);
-			Math3D.MatrixMultiply4(parentMat, bone.m_aLocal, natural);
-
-			// Keep what has been adjusted further down the chain
-			if (bone.m_bDriven)
-				Math3D.MatrixMultiply4(natural, bone.m_aOffset, bone.m_aModel);
+			if (bone.m_bOutdated)
+				i = bone.m_iLastChild;
 			else
-				Math3D.MatrixCopy(natural, bone.m_aModel);
+				bone.m_bOutdated = true;
 		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected bool IsDescendant(int bone, int ancestor)
+	//! Work out the model matrix of a bone, only when somebody needs it
+	protected BCL_RigBone Refresh(int index)
 	{
-		while (bone > ancestor)
+		BCL_RigBone bone = m_aBones[index];
+		if (!bone.m_bOutdated)
+			return bone;
+
+		vector natural[4];
+		GetNatural(bone, natural);
+
+		// Keep what has been adjusted further down the chain
+		if (bone.m_bDriven)
+			Math3D.MatrixMultiply4(natural, bone.m_aOffset, bone.m_aModel);
+		else
+			Math3D.MatrixCopy(natural, bone.m_aModel);
+
+		bone.m_bOutdated = false;
+		return bone;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Where the animation of the game would have it on its parent
+	protected void GetNatural(notnull BCL_RigBone bone, out vector natural[4])
+	{
+		if (!bone.m_bRead)
 		{
-			bone = m_aBones[bone].m_iParent;
+			m_Character.GetAnimation().GetBoneLocalMatrix(bone.m_iId, bone.m_aLocal);
+			bone.m_bRead = true;
 		}
 
-		return bone == ancestor;
+		vector parentMat[4];
+		GetParentMatrix(bone, parentMat);
+		Math3D.MatrixMultiply4(parentMat, bone.m_aLocal, natural);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void GetParentMatrix(BCL_RigBone bone, out vector mat[4])
 	{
 		if (bone.m_iParent < 0)
-			m_Character.GetAnimation().GetBoneMatrix(m_iRootId, mat);
+			Math3D.MatrixCopy(m_aRoot, mat);
 		else
-			Math3D.MatrixCopy(m_aBones[bone.m_iParent].m_aModel, mat);
+			Math3D.MatrixCopy(Refresh(bone.m_iParent).m_aModel, mat);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	vector GetPosition(BCL_EBone bone)
 	{
-		return m_aBones[bone].m_aModel[3];
+		return Refresh(bone).m_aModel[3];
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GetMatrix(BCL_EBone bone, out vector mat[4])
 	{
-		Math3D.MatrixCopy(m_aBones[bone].m_aModel, mat);
+		Math3D.MatrixCopy(Refresh(bone).m_aModel, mat);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -301,7 +404,7 @@ class BCL_CharacterRig
 		m_Character.GetAnimation().GetBoneMatrix(m_aBones[base].m_iId, baseMat);
 		m_Character.GetAnimation().GetBoneMatrix(attached, attachedMat);
 		Math3D.MatrixInvMultiply4(baseMat, attachedMat, relative);
-		Math3D.MatrixMultiply4(m_aBones[base].m_aModel, relative, mat);
+		Math3D.MatrixMultiply4(Refresh(base).m_aModel, relative, mat);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -309,13 +412,15 @@ class BCL_CharacterRig
 	void SetMatrix(BCL_EBone index, vector mat[4])
 	{
 		BCL_RigBone bone = m_aBones[index];
-		vector parentMat[4], natural[4];
-		GetParentMatrix(bone, parentMat);
-		Math3D.MatrixMultiply4(parentMat, bone.m_aLocal, natural);
+		if (!bone.m_bOutdated)
+			Invalidate(index);
+
+		vector natural[4];
+		GetNatural(bone, natural);
 		Math3D.MatrixInvMultiply4(natural, mat, bone.m_aOffset);
 		Math3D.MatrixCopy(mat, bone.m_aModel);
 		bone.m_bDriven = true;
-		UpdateFrom(index);
+		bone.m_bOutdated = false;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -326,7 +431,7 @@ class BCL_CharacterRig
 		mat[0] = right;
 		mat[1] = up;
 		mat[2] = forward;
-		mat[3] = m_aBones[index].m_aModel[3];
+		mat[3] = Refresh(index).m_aModel[3];
 		SetMatrix(index, mat);
 	}
 
@@ -502,11 +607,8 @@ class BCL_CharacterRig
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Turn a bone and everything on it around an axis in model space
-	void Rotate(BCL_EBone index, vector axis, float degrees)
+	protected static void RotateMatrix(inout vector mat[4], vector axis, float degrees)
 	{
-		vector mat[4];
-		GetMatrix(index, mat);
 		float sine = Math.Sin(degrees * Math.DEG2RAD);
 		float cosine = Math.Cos(degrees * Math.DEG2RAD);
 		for (int i; i < 3; i++)
@@ -514,7 +616,15 @@ class BCL_CharacterRig
 			vector v = mat[i];
 			mat[i] = v * cosine + Cross(axis, v) * sine + axis * (vector.Dot(axis, v) * (1 - cosine));
 		}
+	}
 
+	//------------------------------------------------------------------------------------------------
+	//! Turn a bone and everything on it around an axis in model space
+	void Rotate(BCL_EBone index, vector axis, float degrees)
+	{
+		vector mat[4];
+		GetMatrix(index, mat);
+		RotateMatrix(mat, axis, degrees);
 		SetMatrix(index, mat);
 	}
 
@@ -524,15 +634,28 @@ class BCL_CharacterRig
 	//! \param[in] forward degrees to the front
 	void Lean(float right, float forward)
 	{
+		if (right == 0 && forward == 0)
+			return;
+
 		for (int i = BCL_EBone.SPINE1; i <= BCL_EBone.SPINE4; i++)
 		{
-			Rotate(i, "0 0 1", -right * 0.25);
-			Rotate(i, "1 0 0", forward * 0.25);
+			LeanBone(i, -right * 0.25, forward * 0.25);
 		}
 
 		// The head stays level
-		Rotate(BCL_EBone.NECK1, "0 0 1", right * 0.8);
-		Rotate(BCL_EBone.NECK1, "1 0 0", -forward * 0.8);
+		LeanBone(BCL_EBone.NECK1, right * 0.8, -forward * 0.8);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void LeanBone(BCL_EBone index, float roll, float pitch)
+	{
+		vector mat[4];
+		GetMatrix(index, mat);
+		if (roll != 0)
+			RotateMatrix(mat, "0 0 1", roll);
+
+		RotateMatrix(mat, "1 0 0", pitch);
+		SetMatrix(index, mat);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -554,6 +677,16 @@ class BCL_CharacterRig
 		if (left)
 			bones = m_aFingersLeft;
 
+		// They keep the pose on their own for as long as the game moves no fingers
+		int hand = left;
+		vector probe[4];
+		m_Character.GetAnimation().GetBoneLocalMatrix(bones[PROBE_FINGER], probe);
+		if (m_aHandWeights[hand] == weight && (weight <= 0 || (m_aHandPoses[hand] == pose && vector.DistanceSq(probe[2], m_aHandProbes[hand]) < 0.0001)))
+			return;
+
+		m_aHandWeights[hand] = weight;
+		m_aHandPoses[hand] = pose;
+		m_aHandProbes[hand] = probe[2];
 		array<vector> axes = BCL_HandPose.Get(pose);
 		vector animated[4], target[4], offset[4];
 		foreach (int i, TNodeId bone : bones)

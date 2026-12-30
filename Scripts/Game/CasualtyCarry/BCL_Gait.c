@@ -8,6 +8,8 @@ class BCL_Gait
 	protected float m_fPhase;
 	protected float m_fStride;		//!< 0 standing, 1 walking
 	protected bool m_bHasPosition;
+	protected ref BCL_GroundProbe m_LeftGround = new BCL_GroundProbe();
+	protected ref BCL_GroundProbe m_RightGround = new BCL_GroundProbe();
 
 	protected static const float SMOOTHING = 9;
 	protected static const float MAX_SPEED = 6;
@@ -16,6 +18,9 @@ class BCL_Gait
 	protected static const float LIFT_HEIGHT = 0.11;
 	protected static const float HIPS_HEIGHT = 0.915;
 	protected static const float HIPS_FORWARD = -0.03;
+	protected static const float HIPS_TURN = 0.09;
+	protected static const float SHOULDER_TURN = 0.08;
+	protected static const float STAGGER = 0.09;
 
 	//------------------------------------------------------------------------------------------------
 	//! \param[in] turning on the spot, with small steps
@@ -61,14 +66,28 @@ class BCL_Gait
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Swing of the arm on the given side, -1 back to 1 forward
+	//! Swing of the arm on the given side, -1 back to 1 forward. Together with the opposite leg.
 	float GetArmSwing(bool left)
 	{
 		float phase = m_fPhase;
-		if (left)
+		if (!left)
 			phase += 0.5;
 
 		return Math.Cos(phase * Math.PI2) * m_fStride;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Up and down with each step, -1 with both feet on the ground to 1 over the standing leg
+	float GetBob()
+	{
+		return -Math.Cos(m_fPhase * Math.PI2 * 2) * m_fStride;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Over the standing leg, -1 left to 1 right
+	float GetSway()
+	{
+		return Math.Sin(m_fPhase * Math.PI2) * m_fStride;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -78,29 +97,36 @@ class BCL_Gait
 	{
 		lean += 0.85 * crouch;
 		float speed = GetSpeed();
-		float bob = Math.Cos(m_fPhase * Math.PI2 * 2) * 0.018 * m_fStride;
+		float bob = GetBob() * 0.018;
 		float drop = 0.055 * m_fStride * Math.Clamp(speed / 2.5, 0, 1);
-		float sway = Math.Sin(m_fPhase * Math.PI2) * 0.018 * m_fStride;
+		float sway = GetSway() * 0.02;
+
+		// The hip goes forward with its leg, the shoulders the other way
+		float yaw = -Math.Cos(m_fPhase * Math.PI2) * m_fStride * Math.Clamp(speed / 1.5, 0, 1);
+		float roll = GetSway() * 0.03;
 
 		vector hips[4];
-		BCL_CharacterRig.MatrixFromUpAndForward(Vector(0, 1, lean * 0.5), vector.Forward, hips);
+		BCL_CharacterRig.MatrixFromUpAndForward(Vector(roll, 1, lean * 0.5), Vector(HIPS_TURN * yaw, 0, 1), hips);
 		hips[3] = Vector(sway, HIPS_HEIGHT + bob - drop - 0.45 * crouch, HIPS_FORWARD - 0.24 * crouch);
 		rig.SetMatrix(BCL_EBone.HIPS, hips);
 
 		vector mat[4];
 		for (int i = BCL_EBone.SPINE1; i <= BCL_EBone.SPINE5; i++)
 		{
-			BCL_CharacterRig.MatrixFromUpAndForward(Vector(0, 1, lean), vector.Forward, mat);
+			// Bent a little more the further up
+			float share = (i - BCL_EBone.SPINE1) * 0.25;
+			float turn = yaw * Math.Lerp(HIPS_TURN * 0.6, -SHOULDER_TURN, share);
+			BCL_CharacterRig.MatrixFromUpAndForward(Vector(roll * (1 - share * 1.6), 1, lean * Math.Lerp(0.8, 1.2, share)), Vector(turn, 0, 1), mat);
 			rig.SetRotation(i, mat[0], mat[1], mat[2]);
 		}
 
 		rig.SetHead("0 1 0.04", vector.Forward);
-		PoseLeg(rig, true, speed);
-		PoseLeg(rig, false, speed);
+		PoseLeg(rig, true, speed, crouch);
+		PoseLeg(rig, false, speed, crouch);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void PoseLeg(BCL_CharacterRig rig, bool left, float speed)
+	protected void PoseLeg(BCL_CharacterRig rig, bool left, float speed, float crouch)
 	{
 		float side = 1;
 		float cycle = m_fPhase;
@@ -139,8 +165,9 @@ class BCL_Gait
 		if (speed > 0.01)
 			direction = m_vVelocity * (1 / speed);
 
-		vector foot = Vector(side * FOOT_SPACING, 0, HIPS_FORWARD + 0.02) + direction * (along * reach * m_fStride);
-		foot[1] = GetGroundHeight(rig.GetCharacter(), foot) + ANKLE_HEIGHT + lift * m_fStride;
+		// One foot in front of the other to lift something
+		vector foot = Vector(side * FOOT_SPACING, 0, HIPS_FORWARD + 0.02 - side * STAGGER * crouch) + direction * (along * reach * m_fStride);
+		foot[1] = GetGroundHeight(rig.GetCharacter(), foot, left) + ANKLE_HEIGHT + lift * m_fStride;
 		pitch = pitch * m_fStride;
 
 		vector footForward = Vector(side * 0.12, pitch, 1);
@@ -149,17 +176,19 @@ class BCL_Gait
 
 	//------------------------------------------------------------------------------------------------
 	//! Ground below a foot, relative to the character
-	protected float GetGroundHeight(IEntity character, vector localPos)
+	protected float GetGroundHeight(IEntity character, vector localPos, bool left)
 	{
-		vector worldPos = character.CoordToParent(localPos);
-		if (character.GetParent())
-		{
-			vector mat[4];
-			character.GetWorldTransform(mat);
-			worldPos = localPos.Multiply4(mat);
-		}
+		// The foot goes up and down, the ground does not
+		vector mat[4];
+		character.GetWorldTransform(mat);
+		vector worldPos = localPos.Multiply4(mat);
+		float base = mat[3][1];
+		worldPos[1] = base;
+		BCL_GroundProbe probe = m_RightGround;
+		if (left)
+			probe = m_LeftGround;
 
-		float height = BCL_Ground.GetHeight(worldPos, character) - character.GetOrigin()[1];
+		float height = probe.GetHeight(worldPos, character) - base;
 		return Math.Clamp(height, -0.35, 0.35);
 	}
 }

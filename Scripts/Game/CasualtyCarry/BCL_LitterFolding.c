@@ -13,9 +13,6 @@ class BCL_LitterFolding
 
 	// The skinned model. Segments run from the rear to the front.
 	protected static const int SEGMENTS = 4;
-	protected static const ref array<string> BONES = {
-		"poleL0", "poleR0", "cloth0", "poleL1", "poleR1", "cloth1", "poleL2", "poleR2", "cloth2", "poleL3", "poleR3", "cloth3",
-		"gripL0", "gripR0", "footL0", "footR0", "barL0", "barR0", "gripL3", "gripR3", "footL3", "footR3", "barL3", "barR3"};
 	protected static const float HINGE = 0.47;			//!< Between the segments, also in the middle
 	protected static const float END_LENGTH = 0.49;		//!< Of the outer segments with the handles pushed in
 	protected static const float POLE_HEIGHT = 0.135;
@@ -41,7 +38,10 @@ class BCL_LitterFolding
 		m_Model.SetObject(resource.GetResource().ToVObject(), "");
 		litter.AddChild(m_Model, -1);
 		Animation animation = m_Model.GetAnimation();
-		foreach (string name : BONES)
+		array<string> names = {
+			"poleL0", "poleR0", "cloth0", "poleL1", "poleR1", "cloth1", "poleL2", "poleR2", "cloth2", "poleL3", "poleR3", "cloth3",
+			"gripL0", "gripR0", "footL0", "footR0", "barL0", "barR0", "gripL3", "gripR3", "footL3", "footR3", "barL3", "barR3"};
+		foreach (string name : names)
 		{
 			TNodeId bone = animation.GetBoneIndex(name);
 			vector rest[4];

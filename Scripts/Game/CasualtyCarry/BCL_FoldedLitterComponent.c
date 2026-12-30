@@ -26,6 +26,8 @@ class BCL_FoldedLitterComponent : ScriptComponent
 	protected static const string LEFT_BONE = "LeftShoulderBlade";
 	protected static const string RIGHT_BONE = "RightShoulderBlade";
 
+	protected ChimeraCharacter m_Character;
+	protected bool m_bLeft;		//!< Shoulder it hangs on
 	protected BaseWeaponManagerComponent m_WeaponManager;
 	protected SCR_CharacterInventoryStorageComponent m_Clothes;
 
@@ -81,12 +83,17 @@ class BCL_FoldedLitterComponent : ScriptComponent
 		if (!soldier)
 			return;
 
+		m_Character = soldier;
 		m_Clothes = SCR_CharacterInventoryStorageComponent.Cast(soldier.FindComponent(SCR_CharacterInventoryStorageComponent));
 		m_WeaponManager = soldier.GetWeaponManager();
 		if (m_WeaponManager)
 			m_WeaponManager.m_OnWeaponChangeCompleteInvoker.Insert(OnWeaponChanged);
 
-		SetEventMask(GetOwner(), EntityEvent.FRAME);
+		if (System.IsConsoleApp())
+			return;
+
+		BCL_Equipment.GetOnChanged().Insert(OnEquipmentChanged);
+		PlaceSoon();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -95,56 +102,87 @@ class BCL_FoldedLitterComponent : ScriptComponent
 		if (m_WeaponManager)
 			m_WeaponManager.m_OnWeaponChangeCompleteInvoker.Remove(OnWeaponChanged);
 
+		if (m_Character)
+			BCL_Equipment.GetOnChanged().Remove(OnEquipmentChanged);
+
+		if (GetGame() && GetGame().GetCallqueue())
+			GetGame().GetCallqueue().Remove(Place);
+
 		m_WeaponManager = null;
 		m_Clothes = null;
-		ClearEventMask(GetOwner(), EntityEvent.FRAME);
+		m_Character = null;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! The game puts it where a weapon would hang, again after each change of weapons or backpacks
-	override protected void EOnFrame(IEntity owner, float timeSlice)
+	protected void OnEquipmentChanged(IEntity character)
 	{
-		IEntity character = owner.GetParent();
-		if (!character || !m_Clothes)
+		if (character == m_Character)
+			PlaceSoon();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The game puts it where a weapon would hang, after each change of weapons or backpacks.
+	//! We follow once it is done with that.
+	protected void PlaceSoon()
+	{
+		ScriptCallQueue queue = GetGame().GetCallqueue();
+		queue.Remove(Place);
+		queue.CallLater(Place, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! It hangs on a shoulder blade, but has to move with the spine like the backpack
+	protected void Place()
+	{
+		IEntity owner = GetOwner();
+		if (!m_Character || !m_Clothes || owner.GetParent() != m_Character)
 			return;
 
-		Animation animation = character.GetAnimation();
-		bool left = owner.GetPivot() == animation.GetBoneIndex(LEFT_BONE);
-		if (!left && owner.GetPivot() != animation.GetBoneIndex(RIGHT_BONE))
-			return;
+		Animation animation = m_Character.GetAnimation();
+		TNodeId spine = animation.GetBoneIndex(SPINE_BONE);
+		if (owner.GetPivot() != spine)
+		{
+			m_bLeft = owner.GetPivot() == animation.GetBoneIndex(LEFT_BONE);
+			if (!m_bLeft && owner.GetPivot() != animation.GetBoneIndex(RIGHT_BONE))
+				return;
 
-		// It hangs on a shoulder blade, but has to move with the spine like the backpack
-		vector place[4], resting[4], onSpine[4], spine[4], shoulder[4], posed[4], local[4], current[4];
-		GetPlace(m_Clothes.GetClothFromArea(LoadoutBackpackArea), left, place);
+			m_Character.RemoveChild(owner, true);
+			m_Character.AddChild(owner, spine);
+		}
+
+		vector place[4], resting[4], onSpine[4];
+		GetPlace(m_Clothes.GetClothFromArea(LoadoutBackpackArea), m_bLeft, place);
 		GetRestingSpine(resting);
 		Math3D.MatrixInvMultiply4(resting, place, onSpine);
-		animation.GetBoneMatrix(animation.GetBoneIndex(SPINE_BONE), spine);
-		animation.GetBoneMatrix(owner.GetPivot(), shoulder);
-		Math3D.MatrixMultiply4(spine, onSpine, posed);
-		Math3D.MatrixInvMultiply4(shoulder, posed, local);
-		owner.GetLocalTransform(current);
-		if (vector.DistanceSq(current[3], local[3]) > 0.000001 || vector.Dot(current[2], local[2]) < 0.99999)
-			owner.SetLocalTransform(local);
+		owner.SetLocalTransform(onSpine);
+		owner.Update();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	//! Nothing to aim or fire, back it goes
 	protected void OnWeaponChanged(BaseWeaponComponent weapon)
 	{
+		if (!System.IsConsoleApp())
+			PlaceSoon();
+
 		WeaponSlotComponent slot = WeaponSlotComponent.Cast(weapon);
 		if (!slot || slot.GetWeaponEntity() != GetOwner())
 			return;
 
-		ChimeraCharacter character = ChimeraCharacter.Cast(m_WeaponManager.GetOwner());
-		RplComponent rpl = RplComponent.Cast(character.FindComponent(RplComponent));
+		RplComponent rpl = RplComponent.Cast(m_Character.FindComponent(RplComponent));
 		if (!rpl || rpl.IsOwner())
-			GetGame().GetCallqueue().CallLater(PutAway, 0, false, character);
+			GetGame().GetCallqueue().CallLater(PutAway, 0, false, m_Character);
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! They may have chosen something else by now
 	protected void PutAway(ChimeraCharacter character)
 	{
-		if (character && character.GetCharacterController())
+		if (!character || !character.GetCharacterController() || !character.GetWeaponManager())
+			return;
+
+		WeaponSlotComponent slot = character.GetWeaponManager().GetCurrentSlot();
+		if (slot && slot.GetWeaponEntity() == GetOwner())
 			character.GetCharacterController().SelectWeapon(null);
 	}
 
@@ -163,6 +201,7 @@ modded class EquipedWeaponStorageComponent
 	override protected void OnAddedToSlot(IEntity item, int slotID)
 	{
 		super.OnAddedToSlot(item, slotID);
+		BCL_Equipment.Notify(GetOwner());
 		BCL_FoldedLitterComponent litter = BCL_FoldedLitterComponent.Get(item);
 		if (litter)
 			litter.OnSlung(GetOwner());
@@ -193,6 +232,20 @@ modded class EquipedWeaponStorageComponent
 //------------------------------------------------------------------------------------------------
 modded class SCR_CharacterInventoryStorageComponent
 {
+	//------------------------------------------------------------------------------------------------
+	override protected void OnAddedToSlot(IEntity item, int slotID)
+	{
+		super.OnAddedToSlot(item, slotID);
+		BCL_Equipment.Notify(GetOwner());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnRemovedFromSlot(IEntity item, int slotID)
+	{
+		super.OnRemovedFromSlot(item, slotID);
+		BCL_Equipment.Notify(GetOwner());
+	}
+
 	//------------------------------------------------------------------------------------------------
 	//! No number key for something that cannot be held
 	override int StoreItemToQuickSlot(notnull IEntity pItem, int iSlotIndex = -1, bool isForced = false)

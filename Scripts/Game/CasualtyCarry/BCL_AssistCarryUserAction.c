@@ -52,13 +52,15 @@ class BCL_AssistCarryUserAction : ScriptedUserAction
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! On the server, things may have changed since the action was chosen
 	override void PerformAction(IEntity pOwnerEntity, IEntity pUserEntity)
 	{
 		super.PerformAction(pOwnerEntity, pUserEntity);
 
 		ACE_CarriableAnimationHelperComponent carry = GetCarry();
 		SCR_ChimeraCharacter user = SCR_ChimeraCharacter.Cast(pUserEntity);
-		if (carry && user)
+		string reason;
+		if (carry && user && BCL_CanTakeHold(user, reason))
 			carry.BCL_Assist(user);
 	}
 

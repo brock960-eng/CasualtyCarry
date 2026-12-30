@@ -8,19 +8,25 @@ class BCL_FollowerCompartmentClass : ACE_AnimationHelperCompartmentClass
 //! Every machine attaches it to the carried object on its own, only the assignment is replicated.
 class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 {
-	[RplProp()]
+	[RplProp(onRplName: "OnHostChanged")]
 	protected RplId m_iHostID;
 	[RplProp()]
 	protected int m_iSlot = -1;
 
 	protected ACE_CarriableEntityComponent m_Host;
+	protected IEntity m_Carried;	//!< What the performer was told they carry or are carried by
 	protected bool m_bEntered;
+	protected bool m_bHasExit;
+	protected vector m_vExit;	//!< Where a casualty was laid down
 	protected bool m_bListening;
 	protected bool m_bCleared;	//!< They may carry something else by the time the seat is gone
 	protected float m_fWaitTime;
+	protected float m_fRetryTime;
+	protected SCR_ChimeraCharacter m_pWatched;		//!< Performer whose events we listen to
 	protected ref array<int> m_aCollisionLayers;	//!< Of the performer, before they were seated
 
 	protected static const float ENTER_TIMEOUT_S = 6;
+	protected static const float ENTER_RETRY_S = 0.7;
 	static const float CASUALTY_EXIT_DISTANCE = 0.8;
 	protected static const int CASUALTY_EXIT_DELAY_MS = 250;
 	protected static const int CASUALTY_LIFT_OFF_DELAY_MS = 1100;	//!< The litter shows them being lifted off
@@ -51,14 +57,19 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 		if (playerController && rpl)
 			rpl.Give(playerController.GetRplIdentity());
 
+		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
+		if (gameMode)
+			gameMode.GetOnPlayerDisconnected().Insert(OnPlayerLeftGame);
+
 		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(m_pPerformer.GetCharacterController());
 		if (!controller)
 			return;
 
+		m_Carried = host.GetOwner();
 		if (IsBearer())
-			controller.ACE_SetCarried(host.GetOwner());
+			controller.ACE_SetCarried(m_Carried);
 		else
-			controller.ACE_SetCarrier(host.GetOwner());
+			controller.ACE_SetCarrier(m_Carried);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -86,6 +97,16 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 	{
 		m_iSlot = slot;
 		Replication.BumpMe();
+		if (m_Host)
+			m_Host.BCL_Wake();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Place on the ground for a casualty who was taken off with care
+	void SetExit(vector position)
+	{
+		m_bHasExit = true;
+		m_vExit = position;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -97,6 +118,99 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 		m_Host = ACE_CarriableEntityComponent.Cast(Replication.FindItem(m_iHostID));
 		if (m_Host)
 			m_Host.BCL_AddFollower(this);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The carry is only looked at again when something happens
+	protected void WakeUp()
+	{
+		SetEventMask(EntityEvent.FRAME);
+		if (m_Host)
+			m_Host.BCL_Wake();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnHostChanged()
+	{
+		if (m_Host && !m_iHostID.IsValid())
+		{
+			m_Host.BCL_RemoveFollower(this);
+			m_Host = null;
+			DetachFromCarry();
+		}
+
+		WakeUp();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void OnPerformerChanged()
+	{
+		super.OnPerformerChanged();
+		WatchPerformer(m_pPerformer);
+		WakeUp();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The helper can reach a player before the character who sits in it does
+	void ResolvePerformer()
+	{
+		if (!m_pPerformer && m_iPerformerID.IsValid() && Replication.FindItem(m_iPerformerID))
+			OnPerformerChanged();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Every machine has to know when they get in, get out, wake up or die
+	protected void WatchPerformer(SCR_ChimeraCharacter performer)
+	{
+		if (m_pWatched == performer)
+			return;
+
+		if (m_pWatched)
+		{
+			SCR_CharacterControllerComponent previous = SCR_CharacterControllerComponent.Cast(m_pWatched.GetCharacterController());
+			if (previous)
+				previous.m_OnLifeStateChanged.Remove(OnPerformerStateChanged);
+
+			SCR_CompartmentAccessComponent previousAccess = SCR_CompartmentAccessComponent.Cast(m_pWatched.GetCompartmentAccessComponent());
+			if (previousAccess)
+			{
+				previousAccess.GetOnCompartmentEntered().Remove(OnPerformerSeatChanged);
+				previousAccess.GetOnCompartmentLeft().Remove(OnPerformerSeatChanged);
+			}
+		}
+
+		m_pWatched = performer;
+		if (!performer)
+			return;
+
+		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(performer.GetCharacterController());
+		if (controller)
+			controller.m_OnLifeStateChanged.Insert(OnPerformerStateChanged);
+
+		SCR_CompartmentAccessComponent access = SCR_CompartmentAccessComponent.Cast(performer.GetCompartmentAccessComponent());
+		if (access)
+		{
+			access.GetOnCompartmentEntered().Insert(OnPerformerSeatChanged);
+			access.GetOnCompartmentLeft().Insert(OnPerformerSeatChanged);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnPerformerStateChanged(ECharacterLifeState previousLifeState, ECharacterLifeState newLifeState)
+	{
+		WakeUp();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnPerformerSeatChanged(IEntity targetEntity, BaseCompartmentManagerComponent manager, int mgrID, int slotID, bool move)
+	{
+		WakeUp();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	bool IsSeated()
+	{
+		return m_pPerformer && m_pPerformer.GetParent() == this;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -121,6 +235,28 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Authority: nobody could let go for them, should their character stay for them to come back
+	protected void OnPlayerLeftGame(int playerId, KickCauseCode cause, int timeout)
+	{
+		if (m_Host && IsBearer() && m_pPerformer && GetGame().GetPlayerManager().GetPlayerControlledEntity(playerId) == m_pPerformer)
+			Leave();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The performer is being deleted
+	void OnPerformerDeleted()
+	{
+		if (m_Host)
+			m_Host.BCL_RemoveFollower(this);
+
+		m_Host = null;
+		m_pWatched = null;
+		m_aCollisionLayers = null;
+		if (!Replication.IsClient())
+			GetGame().GetCallqueue().Call(SCR_EntityHelper.DeleteEntityAndChildren, this);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void DetachFromCarry()
 	{
 		IEntity parent = GetParent();
@@ -136,7 +272,9 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 		forward[1] = 0;
 		BCL_CharacterRig.MatrixFromUpAndForward(vector.Up, forward, mat);
 		vector position = mat[3];
-		if (!IsBearer())
+		if (m_bHasExit)
+			position = m_vExit;
+		else if (!IsBearer())
 			position = position + mat[0] * CASUALTY_EXIT_DISTANCE;
 
 		position[1] = BCL_Ground.GetHeight(position, this);
@@ -187,6 +325,11 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 			return;
 
 		m_bListening = listen;
+
+		// They became a spectator or were given another character
+		if (!listen && IsBearer() && m_Host && m_pPerformer && m_pPerformer != SCR_PlayerController.GetLocalControlledEntity())
+			OnReleaseInput();
+
 		if (listen)
 			inputManager.AddActionListener("ACE_StopCarrying", EActionTrigger.DOWN, OnReleaseInput);
 		else
@@ -198,7 +341,7 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 	//! Runs on every machine, as the movement of the leader is simulated on their own.
 	protected void UpdateCollision()
 	{
-		bool disable = m_Host && m_pPerformer && m_pPerformer.GetParent() == this;
+		bool disable = m_Host && IsSeated();
 		if (disable == (m_aCollisionLayers != null) || !m_pPerformer)
 			return;
 
@@ -234,7 +377,7 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 		if (Replication.IsClient() || !m_Host)
 			return;
 
-		if (m_pPerformer && m_pPerformer.GetParent() == this)
+		if (IsSeated())
 		{
 			m_bEntered = true;
 			return;
@@ -248,7 +391,19 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 			ClearCarriedState();
 			if (!m_bEntered)
 				SCR_EntityHelper.DeleteEntityAndChildren(this);
+
+			return;
 		}
+
+		// The game sometimes refuses to seat somebody who has just come to rest
+		m_fRetryTime += timeSlice;
+		if (m_fRetryTime < ENTER_RETRY_S || !m_pPerformer || m_pPerformer.GetParent() || m_pPerformer.IsInVehicle())
+			return;
+
+		m_fRetryTime = 0;
+		SCR_CompartmentAccessComponent access = SCR_CompartmentAccessComponent.Cast(m_pPerformer.FindComponent(SCR_CompartmentAccessComponent));
+		if (access && !access.ACE_IsGettingIn())
+			access.ACE_GetInVehicle(this);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -263,10 +418,16 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 		if (!controller)
 			return;
 
+		// Only our own mark
 		if (IsBearer())
-			controller.ACE_SetCarried(null);
-		else
+		{
+			if (!controller.ACE_GetCarried() || controller.ACE_GetCarried() == m_Carried)
+				controller.ACE_SetCarried(null);
+		}
+		else if (!controller.ACE_GetCarrier() || controller.ACE_GetCarrier() == m_Carried)
+		{
 			controller.ACE_SetCarrier(null);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -276,24 +437,28 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 			m_Host.BCL_RemoveFollower(this);
 
 		m_Host = null;
+		if (m_iHostID.IsValid())
+		{
+			m_iHostID = RplId.Invalid();
+			Replication.BumpMe();
+		}
+
 		ClearCarriedState();
 		super.OnCompartmentLeft();
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Only until everybody is in place, and for the player who may press the release key
 	override protected void EOnFrame(IEntity owner, float timeSlice)
 	{
-		if (m_Host && !m_iHostID.IsValid())
-		{
-			m_Host.BCL_RemoveFollower(this);
-			m_Host = null;
-			DetachFromCarry();
-		}
-
 		ResolveHost();
+		ResolvePerformer();
 		UpdateCollision();
 		UpdateInput();
 		CheckOccupant(timeSlice);
+		bool waiting = m_iHostID.IsValid() && (!m_Host || (m_pPerformer && !IsSeated()));
+		if (!waiting && !m_bListening)
+			ClearEventMask(EntityEvent.FRAME);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -310,6 +475,14 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 
 		m_Host = null;
 		UpdateCollision();
+		WatchPerformer(null);
+		if (GetGame() && GetGame().InPlayMode())
+		{
+			ClearCarriedState();
+			SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
+			if (gameMode)
+				gameMode.GetOnPlayerDisconnected().Remove(OnPlayerLeftGame);
+		}
 
 		if (m_bListening && GetGame() && GetGame().GetInputManager())
 			GetGame().GetInputManager().RemoveActionListener("ACE_StopCarrying", EActionTrigger.DOWN, OnReleaseInput);
