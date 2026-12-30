@@ -229,6 +229,15 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 	//! Authority: the performer leaves the carry
 	void Leave()
 	{
+		int liftOff = CASUALTY_LIFT_OFF_DELAY_MS;
+		BCL_LitterComponent litter = BCL_LitterComponent.Cast(m_Host);
+		vector exit;
+		if (litter && !IsBearer() && litter.GetVehicleExit(exit))
+			SetExit(exit);
+
+		if (m_bHasExit && BCL_BodyBagComponent.Cast(m_Host))
+			liftOff = CASUALTY_EXIT_DELAY_MS;
+
 		if (m_Host)
 			m_Host.BCL_RemoveFollower(this);
 
@@ -243,7 +252,7 @@ class BCL_FollowerCompartment : ACE_AnimationHelperCompartment
 		else if (CanLetGo())
 			GetGame().GetCallqueue().CallLater(Terminate, CASUALTY_EXIT_DELAY_MS);
 		else
-			GetGame().GetCallqueue().CallLater(Terminate, CASUALTY_LIFT_OFF_DELAY_MS);
+			GetGame().GetCallqueue().CallLater(Terminate, liftOff);
 	}
 
 	//------------------------------------------------------------------------------------------------

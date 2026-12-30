@@ -42,7 +42,7 @@ class BCL_CarryMovement
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static float WrapAngle(float angle)
+	static float WrapAngle(float angle)
 	{
 		while (angle > Math.PI)
 			angle -= Math.PI2;

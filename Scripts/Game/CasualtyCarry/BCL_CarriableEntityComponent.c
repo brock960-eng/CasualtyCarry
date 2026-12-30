@@ -349,6 +349,25 @@ modded class ACE_CarriableEntityComponent
 		if (!character || !m_bBCL_Seen || System.IsConsoleApp())
 			return null;
 
+		return BCL_MakeRig(character);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Bullets are checked on the server, so it has to know how people lie even though nobody looks there.
+	//! A pose stays until it is released, it is only made again while something changes.
+	//! \param[in] steady nothing moves but the leader
+	protected BCL_CharacterRig BCL_GetCasualtyRig(IEntity character, bool steady)
+	{
+		BCL_CharacterRig rig = BCL_GetRig(character);
+		if (rig || !character || steady || Replication.IsClient() || BCL_Body.IsDead(character))
+			return rig;
+
+		return BCL_MakeRig(character);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected BCL_CharacterRig BCL_MakeRig(notnull IEntity character)
+	{
 		BCL_CharacterRig rig = m_mBCL_Rigs.Get(character);
 		if (!rig)
 		{
@@ -360,12 +379,13 @@ modded class ACE_CarriableEntityComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected BCL_Gait BCL_GetGait(notnull IEntity character)
+	//! \param[in] phase of the first step
+	protected BCL_Gait BCL_GetGait(notnull IEntity character, float phase = 0)
 	{
 		BCL_Gait gait = m_mBCL_Gaits.Get(character);
 		if (!gait)
 		{
-			gait = new BCL_Gait();
+			gait = new BCL_Gait(phase);
 			m_mBCL_Gaits.Set(character, gait);
 		}
 

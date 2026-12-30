@@ -41,8 +41,9 @@ class BCL_BodyPose
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! The body has to be attached without an offset
-	static void PoseHeld(notnull BCL_CharacterRig rig, bool dragged)
+	//! local: how the body really sits in the holder, the game turns those who just died.
+	//! \param[in] local transform of the body on what holds it, the pose is relative to the holder
+	static void PoseHeld(notnull BCL_CharacterRig rig, bool dragged, vector local[4])
 	{
 		if (!s_aCarried)
 		{
@@ -60,17 +61,18 @@ class BCL_BodyPose
 
 		rig.SkipBlend();
 		rig.Begin(0);
-		vector mat[4];
+		vector mat[4], model[4];
 		for (int i, count = axes.Count() / 2; i < count; i++)
 		{
 			mat[1] = axes[i * 2];
 			mat[2] = axes[i * 2 + 1];
 			mat[0] = BCL_CharacterRig.Cross(mat[1], mat[2]);
-			mat[3] = rig.GetPosition(i);
-			if (i == 0)
-				mat[3] = hips;
+			mat[3] = hips;
+			Math3D.MatrixInvMultiply4(local, mat, model);
+			if (i > 0)
+				model[3] = rig.GetPosition(i);
 
-			rig.SetMatrix(i, mat);
+			rig.SetMatrix(i, model);
 		}
 
 		rig.End();
@@ -98,6 +100,38 @@ class BCL_BodyPose
 
 			rig.SetArm(left, ground + right * (side * 0.27) + feet * 0.1 + up * 0.1, right * side - up * 0.3, feet, right * -side);
 			rig.SetLeg(left, ground + right * (side * 0.09) + feet * 0.86 + up * 0.08, up, up + feet * 0.5 + right * (side * 0.2), up * 0.5 - feet);
+		}
+
+		rig.End();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! On the back in a bag that is held by its ends
+	//! \param[in] frame below the hips, feet at the front
+	//! \param[in] head, feet degrees each half is raised
+	static void PoseInBag(notnull BCL_CharacterRig rig, vector frame[4], float head, float feet)
+	{
+		rig.SkipBlend();
+		rig.Begin(0);
+		vector up = rig.ToModelDir(frame[1]);
+		vector forward = rig.ToModelDir(frame[2]);
+		vector right = rig.ToModelDir(frame[0]);
+		vector hips = rig.ToModel(frame[3]) + up * HIPS_HEIGHT;
+		vector torso = up * Math.Sin(head * Math.DEG2RAD) - forward * Math.Cos(head * Math.DEG2RAD);
+		vector chest = up * Math.Cos(head * Math.DEG2RAD) + forward * Math.Sin(head * Math.DEG2RAD);
+		vector legs = up * Math.Sin(feet * Math.DEG2RAD) + forward * Math.Cos(feet * Math.DEG2RAD);
+		vector front = up * Math.Cos(feet * Math.DEG2RAD) - forward * Math.Sin(feet * Math.DEG2RAD);
+		rig.SetTorso(hips, vector.Lerp(-legs, torso, 0.5).Normalized(), vector.Lerp(front, chest, 0.5).Normalized(), torso + chest * 0.03, chest);
+		rig.SetHead(torso + chest * 0.1, chest - torso * 0.1);
+		for (int i; i < 2; i++)
+		{
+			bool left = i == 0;
+			float side = 1;
+			if (left)
+				side = -1;
+
+			rig.SetArm(left, hips + right * (side * 0.27) + legs * 0.1 - front * 0.02, right * side - up * 0.3, legs, right * -side);
+			rig.SetLeg(left, hips + right * (side * 0.09) + legs * 0.86 - front * 0.04, front, front + legs * 0.5 + right * (side * 0.2), front * 0.5 - legs);
 		}
 
 		rig.End();

@@ -116,7 +116,7 @@ class BCL_LeaveLitterUserAction : BCL_UnloadLitterUserAction
 	override protected BCL_LitterComponent GetLitter()
 	{
 		BCL_FollowerCompartment follower = BCL_FollowerCompartment.Cast(GetOwner().GetParent());
-		if (!follower || follower.IsBearer())
+		if (!follower || follower.IsBearer() || BCL_BodyBagComponent.Cast(follower.GetHost()))
 			return null;
 
 		return BCL_LitterComponent.Cast(follower.GetHost());

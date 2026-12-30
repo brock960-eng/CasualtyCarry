@@ -12,11 +12,13 @@ An Arma Reforger mod for moving casualties and the dead faster with help. Two pe
 | Two people with a litter | +35% |
 | Four people with a litter, going forward | +70% |
 
-- **Buddy carry:** a second person can join a normal ACE carry with *Assist carry*.
+- **Buddy carry:** a second person can join a normal ACE carry with *Assist carry*. While a casualty is being dragged, somebody at the feet can use *Take the legs* instead, which turns the drag into the same two-person carry.
 - **Litter:** unfold it, log-roll the casualty onto it, pick it up at the front and rear, and fold it again when done.
 - **Getting on yourself:** conscious players choose *Lie down on litter*, and press Ctrl+X to get off.
-- **Treatment:** casualties can be bandaged and treated with ACE Medical while they are on the litter.
-- **Body bags:** put the dead in a bag, then drag, carry or load them like anybody else.
+- **Treatment:** casualties can be bandaged and treated with ACE Medical while they are on the litter. The King LT and oxygen mask can be removed there as well.
+- **Body bags:** put the dead in a zipped bag. One person drags it backward by its handles, two at the same end pull it walking forward, two or four carry it, and it fits on a litter. Gear on the body makes it heavier, and can be taken out while the body stays inside.
+- **Name tags:** looking at a body bag shows who is inside, with the username for players.
+- **Vehicles:** body bags and loaded litters go into trucks and helicopters that have free floor space.
 - **Walls:** the people at the rear and the litter do not go through walls, and turning takes time.
 - **Transport:** the folded litter goes in the launcher slot, visible on the back, or in a large backpack (ALICE or IIFS).
 - **Placing:** take the folded litter in both hands and a blue outline shows where it will stand.

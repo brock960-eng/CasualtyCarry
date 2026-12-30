@@ -21,6 +21,17 @@ class BCL_Gait
 	protected static const float HIPS_TURN = 0.09;
 	protected static const float SHOULDER_TURN = 0.08;
 	protected static const float STAGGER = 0.09;
+	protected static const float RUN_FROM = 2.55;	//!< Metres per second
+	protected static const float RUN_FULL = 3.1;
+	protected static const float RUN_LEAN = 0.1;
+	protected static const float RUN_KICK = 0.2;	//!< Heel behind the runner
+
+	//------------------------------------------------------------------------------------------------
+	//! \param[in] phase where in the cycle to start, so that not everybody walks in step
+	void BCL_Gait(float phase = 0)
+	{
+		m_fPhase = phase;
+	}
 
 	//------------------------------------------------------------------------------------------------
 	//! \param[in] turning on the spot, with small steps
@@ -66,6 +77,13 @@ class BCL_Gait
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! 0 walking to 1 running
+	float GetRun()
+	{
+		return Math.Clamp((GetSpeed() - RUN_FROM) / (RUN_FULL - RUN_FROM), 0, 1);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Swing of the arm on the given side, -1 back to 1 forward. Together with the opposite leg.
 	float GetArmSwing(bool left)
 	{
@@ -95,9 +113,12 @@ class BCL_Gait
 	//! \param[in] crouch 0 upright to 1 reaching for the ground
 	void PoseLegs(BCL_CharacterRig rig, float lean, float crouch = 0)
 	{
-		lean += 0.85 * crouch;
 		float speed = GetSpeed();
-		float bob = GetBob() * 0.018;
+		float run = GetRun();
+		lean += 0.85 * crouch + RUN_LEAN * run;
+
+		// Somebody who walks is highest above the standing leg, somebody who runs between the steps
+		float bob = GetBob() * Math.Lerp(0.018, -0.022, run);
 		float drop = 0.055 * m_fStride * Math.Clamp(speed / 2.5, 0, 1);
 		float sway = GetSway() * 0.02;
 
@@ -144,11 +165,13 @@ class BCL_Gait
 		{
 			float stance = cycle / contact;
 			along = 1 - 2 * stance;
+			if (stance < 0.15)
+				pitch = 0.22 * (1 - stance / 0.15);
 
 			// Roll over the toes at the end of the step
 			float roll = Math.Clamp((stance - 0.6) / 0.4, 0, 1);
 			lift = 0.07 * roll * roll;
-			pitch = -0.6 * roll * roll;
+			pitch = pitch - 0.6 * roll * roll;
 		}
 		else
 		{
@@ -157,8 +180,11 @@ class BCL_Gait
 			along = -1 + 2 * ease;
 			lift = LIFT_HEIGHT * Math.Sin(swing * Math.PI) + 0.07 * (1 - swing) * (1 - swing);
 			pitch = Math.Lerp(-0.6, 0.22, ease);
-			if (swing > 0.85)
-				pitch = Math.Lerp(0.22, 0, (swing - 0.85) / 0.15);
+
+			// The heel comes up behind before the knee goes forward
+			float kick = GetRun() * Math.Sin(Math.Clamp(swing / 0.75, 0, 1) * Math.PI);
+			lift += RUN_KICK * kick;
+			pitch -= 0.8 * kick;
 		}
 
 		vector direction;

@@ -138,6 +138,7 @@ modded class EquipedWeaponStorageComponent
 	override protected void OnRemovedFromSlot(IEntity item, int slotID)
 	{
 		super.OnRemovedFromSlot(item, slotID);
+		BCL_BodyBag.ShowItem(GetOwner(), item);
 		BCL_Equipment.Notify(GetOwner());
 		if (!item || BCL_FoldedLitterComponent.Get(item) || !item.FindComponent(BaseWeaponComponent))
 			return;

@@ -52,6 +52,23 @@ class BCL_Hidden
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! A part was taken away, whoever has it now decides whether it is shown
+	void Forget(notnull IEntity part)
+	{
+		if (!m_aParts.Contains(part))
+			return;
+
+		m_aParts.RemoveItem(part);
+		part.SetFlags(EntityFlags.VISIBLE, false);
+		IEntity child = part.GetChildren();
+		while (child)
+		{
+			Forget(child);
+			child = child.GetSibling();
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected bool IsStored()
 	{
 		InventoryItemComponent item = InventoryItemComponent.Cast(m_Root.FindComponent(InventoryItemComponent));

@@ -251,6 +251,19 @@ class BCL_CharacterRig
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Where the hips are now, in world space
+	static vector GetHips(notnull IEntity character)
+	{
+		CreateLists();
+		vector world[4], bone[4];
+		character.GetWorldTransform(world);
+		Animation animation = character.GetAnimation();
+		animation.GetBoneMatrix(animation.GetBoneIndex(s_aBoneNames[BCL_EBone.HIPS]), bone);
+		vector position = bone[3];
+		return position.Multiply4(world);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Mix a stored pose into the current one, the hips stay where they are. Call after posing.
 	//! \param[in] weight 1 for the stored pose only
 	void BlendStoredPose(notnull array<vector> pose, float weight)

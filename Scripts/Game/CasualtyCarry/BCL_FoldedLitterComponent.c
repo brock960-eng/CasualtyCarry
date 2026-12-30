@@ -289,6 +289,7 @@ modded class SCR_CharacterInventoryStorageComponent
 	override protected void OnRemovedFromSlot(IEntity item, int slotID)
 	{
 		super.OnRemovedFromSlot(item, slotID);
+		BCL_BodyBag.ShowItem(GetOwner(), item);
 		BCL_Equipment.Notify(GetOwner());
 	}
 

@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{6BC1A77E0D2F8001}Sounds/CasualtyCarry/BCL_BodyBag.acp"
+ Configurations {
+  ACPResourceClass PC {
+  }
+  ACPResourceClass XBOX_ONE : PC {
+  }
+  ACPResourceClass XBOX_SERIES : PC {
+  }
+  ACPResourceClass PS4 : PC {
+  }
+  ACPResourceClass PS5 : PC {
+  }
+  ACPResourceClass HEADLESS : PC {
+  }
+ }
+}

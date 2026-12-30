@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0
+
+### 2026-12-30
+
+#### Added
+- *Load into vehicle* and *Take out of vehicle* for body bags and for the litter with anybody on it. The bag or litter lies on the floor of the truck or helicopter and moves with it. If there is no room, a hint says so. If the vehicle is destroyed, it ends up on the ground next to it.
+- Name tag: the actions on a body bag show who is inside, such as *Drag body bag (name)*. Players are shown with their username, also after they respawned or left the server. AI soldiers are shown with their character name.
+- *Take gear out of body bag* opens the inventory of the body without taking it out.
+- A quick zipper sound when a body goes into a bag.
+- *Take the legs* on a casualty who is being dragged. The second person stands at the feet, turns round and leads, the one who was dragging lifts the chest, and both carry on as a two-person carry. When either of them lets go, the casualty is put down.
+- *Remove King LT* and *Remove oxygen mask* for people on the litter, with ACE Medical. The item goes into the inventory of the medic, or on the ground if there is no room.
+
+#### Changed
+- The body bag has a new model: a glossy black bag, zipped up completely, with handles on both sides and at the ends.
+- One person can no longer carry a body bag on the shoulder. They drag it backward by the handles at one end. Two people carry it at the ends and four at the corners, like the litter. Two people at the same end turn round and pull it behind them, walking forward.
+- Putting a body in a bag takes 4 seconds on one knee.
+- Two-person carry: the rear carrier stands upright and a little further back, and the casualty leans back lower against them. The head of the casualty no longer hangs in front of the rear carrier's eyes in first person.
+- Litter with four people: the carriers run with proper steps at that speed, no longer in step with each other, and the arm with the rifle swings with their legs.
+- The more gear is on the body, the heavier the bag. That slows one person down most and four people least.
+
+#### Fixed
+- Somebody who had died only seconds before floated upright next to the person who carried or dragged them, and lay half in the ground when put down. They now hang over the shoulder and lie on the ground like any other body.
+- On dedicated servers, shots at people on the litter or in a carry still missed: the server saw them standing upright inside it. Shots now hit where the person is seen, also while they are carried.
+- *Tilt head* on the litter did nothing that could be seen. The head now tilts back and stays that way while the casualty is unconscious.
+
 ## 1.1.0
 
 ### 2026-12-30

@@ -16,6 +16,19 @@ SCR_ChimeraCharacter {
      CanAggregate 1
      "Sort Priority" 13
     }
+    BCL_TakeLegsUserAction "{6BC1A77E0D2F4015}" {
+     ParentContextList {
+      "LowerTorso"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4016}" {
+      Name "Take the legs"
+     }
+     ActionTitle "Take the legs"
+     VisibilityRange 3
+     Duration 1.5
+     CanAggregate 1
+     "Sort Priority" 13
+    }
     BCL_LoadLitterUserAction "{6BC1A77E0D2F400F}" {
      ParentContextList {
       "LowerTorso" "Chest"
@@ -76,6 +89,32 @@ SCR_ChimeraCharacter {
      Duration 1
      "Sort Priority" 102
     }
+    BCL_LitterTakeOffUserAction "{6BC1A77E0D2F4011}" {
+     ParentContextList {
+      "Head"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4012}" {
+      Name "Remove King LT"
+     }
+     ActionTitle "Remove King LT"
+     VisibilityRange 3
+     Duration 2
+     "Sort Priority" 103
+     m_sSlot "LARYNGEAL_TUBE"
+    }
+    BCL_LitterTakeOffUserAction "{6BC1A77E0D2F4013}" {
+     ParentContextList {
+      "Head"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F4014}" {
+      Name "Remove oxygen mask"
+     }
+     ActionTitle "Remove oxygen mask"
+     VisibilityRange 3
+     Duration 2
+     "Sort Priority" 103
+     m_sSlot "OXYGEN_MASK"
+    }
     BCL_PutInBagUserAction "{6BC1A77E0D2F400B}" {
      ParentContextList {
       "LowerTorso" "Chest"
@@ -99,6 +138,18 @@ SCR_ChimeraCharacter {
      VisibilityRange 3
      Duration 2
      "Sort Priority" 17
+    }
+    BCL_NameTagUserAction "{6BC1A77E0D2F901C}" {
+     ParentContextList {
+      "LowerTorso" "Chest" "Head"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F901D}" {
+      Name "Name tag"
+     }
+     ActionTitle "Name tag"
+     VisibilityRange 3
+     Duration 0
+     "Sort Priority" 200
     }
    }
   }

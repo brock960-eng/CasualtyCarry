@@ -1,0 +1,107 @@
+GenericEntity {
+ ID "6BC1A77E0D2F2F06"
+ components {
+  Hierarchy "{6BC1A77E0D2F9001}" {
+  }
+  BCL_BodyBagComponent "{6BC1A77E0D2F9002}" {
+   m_AttachmentPoint PointInfo "{6BC1A77E0D2F9003}" {
+   }
+   m_bCarrierAllowJumping 0
+   m_bCarrierAllowCrouchStance 0
+  }
+  ActionsManagerComponent "{6BC1A77E0D2F9004}" {
+   ActionContexts {
+    UserActionContext "{6BC1A77E0D2F9005}" {
+     ContextName "front_left"
+     Position PointInfo "{6BC1A77E0D2F9006}" {
+      Offset -0.3 0.12 1.15
+     }
+     Radius 0.4
+    }
+    UserActionContext "{6BC1A77E0D2F9007}" {
+     ContextName "front_right"
+     Position PointInfo "{6BC1A77E0D2F9008}" {
+      Offset 0.3 0.12 1.15
+     }
+     Radius 0.4
+    }
+    UserActionContext "{6BC1A77E0D2F9009}" {
+     ContextName "rear_left"
+     Position PointInfo "{6BC1A77E0D2F900A}" {
+      Offset -0.3 0.12 -1.1
+     }
+     Radius 0.4
+    }
+    UserActionContext "{6BC1A77E0D2F900B}" {
+     ContextName "rear_right"
+     Position PointInfo "{6BC1A77E0D2F900C}" {
+      Offset 0.3 0.12 -1.1
+     }
+     Radius 0.4
+    }
+    UserActionContext "{6BC1A77E0D2F900D}" {
+     ContextName "bed"
+     Position PointInfo "{6BC1A77E0D2F900E}" {
+      Offset 0 0.25 0.35
+     }
+     Radius 0.5
+    }
+   }
+   additionalActions {
+    BCL_GrabBagUserAction "{6BC1A77E0D2F900F}" {
+     ParentContextList {
+      "front_left" "front_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F9010}" {
+      Name "Drag body bag"
+     }
+     ActionTitle "Drag body bag"
+     VisibilityRange 3
+     Duration 0.6
+     "Sort Priority" 1
+    }
+    BCL_GrabBagUserAction "{6BC1A77E0D2F9011}" {
+     ParentContextList {
+      "rear_left" "rear_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F9012}" {
+      Name "Drag body bag"
+     }
+     ActionTitle "Drag body bag"
+     VisibilityRange 3
+     Duration 0.6
+     "Sort Priority" 2
+     m_bFront 0
+    }
+    BCL_StowUserAction "{6BC1A77E0D2F9013}" {
+     ParentContextList {
+      "bed" "front_left" "front_right" "rear_left" "rear_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F9014}" {
+      Name "Load into vehicle"
+     }
+     ActionTitle "Load into vehicle"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 3
+    }
+    BCL_UnstowUserAction "{6BC1A77E0D2F9015}" {
+     ParentContextList {
+      "bed" "front_left" "front_right" "rear_left" "rear_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F9016}" {
+      Name "Take out of vehicle"
+     }
+     ActionTitle "Take out of vehicle"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 4
+    }
+   }
+  }
+  RplComponent "{6BC1A77E0D2F9017}" {
+   "Rpl State Override" Runtime
+   AutoHierarchy 1
+  }
+ }
+}

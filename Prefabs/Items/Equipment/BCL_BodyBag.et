@@ -5,7 +5,7 @@ GenericEntity : "{C95E11C60810F432}Prefabs/Items/Core/Item_Base.et" {
    Attributes SCR_ItemAttributeCollection "{5222EB4D0A2B466B}" {
     ItemDisplayName SCR_InventoryUIInfo "{5222EB4D07D865FA}" {
      Name "Body bag"
-     Description "Human remains pouch with a full length zipper and carrying handles. Keep it in the inventory and use it on a dead body. The body can then be carried, dragged and put on a litter, and the bag can be used again."
+     Description "Human remains pouch with a full length zipper and carrying handles. Keep it in the inventory and use it on a dead body. One person can drag it backwards by the handles, two or four can carry it. It can also go on a litter or into a vehicle, and the bag can be used again."
     }
     ItemPhysAttributes ItemPhysicalAttributes PhysicalAttributes {
      Weight 1.5

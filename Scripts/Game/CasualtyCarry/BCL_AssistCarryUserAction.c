@@ -61,7 +61,13 @@ class BCL_AssistCarryUserAction : ScriptedUserAction
 		SCR_ChimeraCharacter user = SCR_ChimeraCharacter.Cast(pUserEntity);
 		string reason;
 		if (carry && user && BCL_CanTakeHold(user, reason))
-			carry.BCL_Assist(user);
+			Assist(carry, user);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void Assist(notnull ACE_CarriableAnimationHelperComponent carry, notnull SCR_ChimeraCharacter user)
+	{
+		carry.BCL_Assist(user);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -69,5 +75,38 @@ class BCL_AssistCarryUserAction : ScriptedUserAction
 	override bool CanBroadcastScript()
 	{
 		return false;
+	}
+}
+
+//------------------------------------------------------------------------------------------------
+//! Shown on a casualty who is being dragged by one person. Two people carry them from then on.
+class BCL_TakeLegsUserAction : BCL_AssistCarryUserAction
+{
+	//------------------------------------------------------------------------------------------------
+	override bool CanBeShownScript(IEntity user)
+	{
+		ACE_CarriableAnimationHelperComponent carry = GetCarry();
+		return carry && carry.GetCarrier() != user && carry.BCL_CanTakeLegs();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override bool CanBePerformedScript(IEntity user)
+	{
+		if (!super.CanBePerformedScript(user))
+			return false;
+
+		ACE_CarriableAnimationHelperComponent carry = GetCarry();
+		if (carry && carry.BCL_CanTakeLegs() && carry.BCL_IsAtFeet(user))
+			return true;
+
+		m_sCannotPerformReason = "Stand at the feet";
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected void Assist(notnull ACE_CarriableAnimationHelperComponent carry, notnull SCR_ChimeraCharacter user)
+	{
+		if (carry.BCL_CanTakeLegs() && carry.BCL_IsAtFeet(user))
+			carry.BCL_TakeLegs(user);
 	}
 }

@@ -72,6 +72,9 @@ class BCL_Casualty
 	//! Lies on the ground and nobody holds them
 	static bool IsLoose(notnull SCR_ChimeraCharacter character)
 	{
+		if (BCL_BodyBagComponent.IsResting(character))
+			return true;
+
 		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(character.GetCharacterController());
 		return controller && !character.GetParent() && !character.IsInVehicle() && !controller.ACE_IsCarried();
 	}
@@ -103,6 +106,7 @@ modded class SCR_CharacterControllerComponent
 
 		BCL_Body.ResolveWaiting();
 		BCL_OnBagged();
+		m_bBCL_Streamed = true;
 	}
 
 	//------------------------------------------------------------------------------------------------

@@ -116,6 +116,30 @@ GenericEntity {
      Duration 1
      "Sort Priority" 5
     }
+    BCL_StowUserAction "{6BC1A77E0D2F9018}" {
+     ParentContextList {
+      "bed" "front_left" "front_right" "rear_left" "rear_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F9019}" {
+      Name "Load into vehicle"
+     }
+     ActionTitle "Load into vehicle"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 6
+    }
+    BCL_UnstowUserAction "{6BC1A77E0D2F901A}" {
+     ParentContextList {
+      "bed" "front_left" "front_right" "rear_left" "rear_right"
+     }
+     UIInfo SCR_ActionUIInfo "{6BC1A77E0D2F901B}" {
+      Name "Take out of vehicle"
+     }
+     ActionTitle "Take out of vehicle"
+     VisibilityRange 3
+     Duration 1.5
+     "Sort Priority" 7
+    }
    }
   }
   RplComponent "{6BC1A77E0D2F601B}" {
