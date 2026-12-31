@@ -45,6 +45,8 @@ class BCL_BodyBagComponent : BCL_LitterComponent
 	protected static const float LEAN_PULL = 13;		//!< Bag behind them
 	protected static const float PULL_AHEAD = 0.06;		//!< In front of the handles
 	protected static const float HAND_HEIGHT_PULL = 0.7;
+	protected static const float HOLD_INWARD = 30;		//!< Degrees the thumbs point to each other
+	protected static const float HOLD_INWARD_DRAG = 65;
 	protected static const float LEADER_TURN_RATE = 200;	//!< Degrees per second
 	protected static const float LEADER_TURNED_DOT = 0.8;	//!< Characters stop turning on the spot somewhere near
 	protected static const float LEADER_ALIGNED_DOT = 0.95;
@@ -416,6 +418,7 @@ class BCL_BodyBagComponent : BCL_LitterComponent
 	override protected void GetCarriedTransform(vector frame[4], out vector transform[4])
 	{
 		GetFrame(frame, BAG_HEIGHT + BOB * GetLeaderBob(), transform);
+		Shake(transform);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -545,7 +548,7 @@ class BCL_BodyBagComponent : BCL_LitterComponent
 
 		BCL_BodyBag bag = BCL_BodyBag.Get(rig.GetCharacter());
 		if (bag)
-			UpdateGrips(bag);
+			bag.ClearGrips(m_fRaised * (1 - drag));
 
 		vector place[4];
 		Math3D.MatrixCopy(frame, place);
@@ -554,62 +557,53 @@ class BCL_BodyBagComponent : BCL_LitterComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Straps go to the hands that hold them
-	protected void UpdateGrips(notnull BCL_BodyBag bag)
+	//! Straps are held with a straight wrist, across the direction of the arm
+	override protected void GetHandleHold(notnull BCL_CharacterRig rig, int slot, bool left, vector center, vector along, out vector hand[4])
 	{
-		bag.ClearGrips(m_fRaised * (1 - Smooth(m_fDrag)));
-		if (!m_bManned)
+		// Thumbs point ahead, and to each other when somebody pulls the bag towards them
+		float inward = HOLD_INWARD * (1 - GetSpread(slot));
+		if (slot % 2 == 0)
+			inward = Math.Lerp(inward, HOLD_INWARD_DRAG, Smooth(m_fDrag) * (1 - GetPull()) * m_fTurn);
+
+		int arm = BCL_EBone.R_ARM;
+		if (left)
+			arm = BCL_EBone.L_ARM;
+		else
+			inward = -inward;
+
+		vector reach = (rig.GetPosition(arm) - center).Normalized();
+		along = Vector(Math.Sin(inward * Math.DEG2RAD), 0, Math.Cos(inward * Math.DEG2RAD));
+		rig.GetGrip(left, center, BCL_CharacterRig.Perpendicular(along, reach), BCL_HandPose.STRAP_CENTER, 0, hand);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override protected BCL_EHandPose GetHandleHandPose()
+	{
+		return BCL_EHandPose.STRAP;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Straps go to the hands that hold them, wherever those really are
+	override protected void OnHandleHeld(notnull BCL_CharacterRig rig, int slot, bool left, float pole, float reach)
+	{
+		BCL_BodyBag bag = BCL_BodyBag.Get(GetCasualty());
+		if (!bag || reach <= 0)
 			return;
 
-		for (int slot; slot < 4; slot++)
-		{
-			if (slot == 0)
-			{
-				if (!GetLeader())
-					continue;
-			}
-			else if (!BCL_GetFollower(slot))
-			{
-				continue;
-			}
+		// The leader is at the head when the bag is reversed for them
+		bool atHead = (slot % 2 == 0) == m_bReversed;
+		bool right = (pole > 0) != IsFlipped();
+		vector center, along;
+		rig.GetHeld(left, BCL_HandPose.STRAP_CENTER, center, along);
+		bag.SetGrip(BCL_BodyBag.GetStrap(atHead, right, GetSpread(slot) > 0.5), center, along, reach);
+	}
 
-			float lift = m_fLift;
-			if (slot % 2 == 1)
-				lift = Math.Min(lift, 1 - (1 - CROUCH_SHARE) * m_fDrag);
-
-			float reach = Smooth(lift / CROUCH_SHARE);
-			float spread = GetSpread(slot);
-			bool pair = spread > 0.5;
-
-			// The leader is at the head when the bag is reversed for them
-			bool atHead = (slot % 2 == 0) == m_bReversed;
-			for (int i; i < 2; i++)
-			{
-				float side = i * 2 - 1;
-				if (pair && side * m_aLateral[slot] < 0)
-					continue;
-
-				float held = reach;
-				if (m_fTurn < 1 && slot % 2 == 0)
-				{
-					float pole;
-					float hold = GetTurnReach(side < 0, m_aLateral[slot], pair, pole);
-
-					// From one hand into the other
-					if (pair)
-						hold = Math.Max(hold, GetTurnReach(side > 0, m_aLateral[slot], pair, pole));
-
-					held = reach * hold;
-				}
-
-				vector grip = GetGripPoint(slot, side);
-				float bagSide = side;
-				if (IsFlipped())
-					bagSide = -side;
-
-				bag.SetGrip(BCL_BodyBag.GetStrap(atHead, bagSide > 0, pair), grip.Multiply4(m_aLitter), held);
-			}
-		}
+	//------------------------------------------------------------------------------------------------
+	override protected void OnBearersPosed()
+	{
+		BCL_BodyBag bag = BCL_BodyBag.Get(GetCasualty());
+		if (bag)
+			bag.FollowHands();
 	}
 }
 

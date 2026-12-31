@@ -29,6 +29,8 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 	[RplProp(onRplName: "OnFoldingChanged")]
 	protected int m_iFolding;				//!< 1 unfolding, -1 folding, 0 open
 	[RplProp()]
+	protected int m_iPickup;				//!< Goes up each time it is put down, seed for who slings their rifle
+	[RplProp()]
 	protected vector m_vBundlePosition;	//!< Of the folded item
 	[RplProp()]
 	protected vector m_vBundleAngles;
@@ -128,6 +130,10 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 	protected static const float STEP_LENGTH = 0.65;		//!< Between the feet when the arm has swung out
 	protected static const float BOB = 0.012;			//!< Of the litter with each step
 	protected static const float SHOULDER_DROP = 5;
+	protected static const float STEP_PHASES[4] = {0, 0.37, 0.62, 0.92};	//!< Bearers break step
+	protected static const float LEAN_PAIR_RUN = 6;
+	protected static const float SHOULDER_DROP_RUN = 9;
+	protected static const float SHAKE_TILT = 1.1;		//!< How much of the bounce of the bearers tilts the litter
 	protected static const float MUZZLE_CLEARANCE = 0.16;	//!< Of a held rifle above the ground
 	protected static const float MAX_SLOPE = 0.9;
 	protected static const float GROUND_SEARCH_LIFT = 0.5;
@@ -1245,6 +1251,29 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! \param[in] center where the hand closes, model space
+	//! \param[in] along direction of the pole, to the front
+	//! \param[out] hand its transform in model space
+	protected void GetHandleHold(notnull BCL_CharacterRig rig, int slot, bool left, vector center, vector along, out vector hand[4])
+	{
+		rig.GetHandleGrip(left, center, along, hand);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected BCL_EHandPose GetHandleHandPose()
+	{
+		return BCL_EHandPose.HANDLE;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A hand has been posed
+	//! \param[in] reach how far it is at the handle, 0 to 1
+	protected void OnHandleHeld(notnull BCL_CharacterRig rig, int slot, bool left, float pole, float reach);
+
+	//------------------------------------------------------------------------------------------------
+	protected void OnBearersPosed();
+
+	//------------------------------------------------------------------------------------------------
 	//! Degrees somebody bends forward under the load
 	protected float GetLean(int slot)
 	{
@@ -1383,6 +1412,9 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		}
 		else
 		{
+			if (!Replication.IsClient())
+				m_iPickup++;
+
 			StoreRestTransform();
 		}
 	}
@@ -1514,6 +1546,51 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		vector up = BCL_CharacterRig.Cross(forward, transform[0]).Normalized();
 		BCL_CharacterRig.MatrixFromUpAndForward(up, forward, transform);
 		transform[3] = (front + rear) * 0.5 + vector.Up * (CARRY_HEIGHT + BOB * GetLeaderBob()) - up * POLE_HEIGHT;
+		Shake(transform);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Runners break step, so each of them pulls on their own corner at another time
+	protected void Shake(inout vector transform[4])
+	{
+		if (!GetLeader() || BCL_GetGait(GetLeader()).GetRun() <= 0)
+			return;
+
+		float lift, pitch, roll;
+		int bearers;
+		for (int slot = 0; slot < 4; slot++)
+		{
+			SCR_ChimeraCharacter bearer = GetLeader();
+			if (slot > 0)
+			{
+				BCL_FollowerCompartment follower = BCL_GetFollower(slot);
+				if (!follower || !follower.GetPerformer())
+					continue;
+
+				bearer = follower.GetPerformer();
+			}
+
+			float bounce = BCL_GetGait(bearer).GetBounce();
+			bearers++;
+			lift += bounce;
+			if (slot % 2 == 0)
+				pitch += bounce;
+			else
+				pitch -= bounce;
+
+			roll += bounce * m_aLateral[slot] / GetPairOffset();
+		}
+
+		if (bearers == 0)
+			return;
+
+		pitch *= SHAKE_TILT / (bearers * BEARER_DISTANCE);
+		roll *= SHAKE_TILT / (bearers * GetPairOffset());
+		vector position = transform[3] + vector.Up * (lift / bearers);
+		vector up = transform[1] - transform[0] * roll - transform[2] * pitch;
+		vector forward = transform[2] + transform[1] * pitch;
+		BCL_CharacterRig.MatrixFromUpAndForward(up, forward, transform);
+		transform[3] = position;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1562,6 +1639,7 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		if (GetLeader() && BCL_IsStill(steady))
 		{
 			PoseBearer(GetLeader(), SLOT_FRONT_LEADER, m_aLitter, timeSlice, false);
+			OnBearersPosed();
 			return;
 		}
 
@@ -1681,6 +1759,7 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		if (GetLeader() && !seated)
 			PoseBearer(GetLeader(), SLOT_FRONT_LEADER, litter, timeSlice, false);
 
+		OnBearersPosed();
 		owner.Update();
 		if (steady && !GetLeader() && m_fSettled > SETTLE_S)
 			Rest();
@@ -1993,20 +2072,24 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 			return;
 
 		// Bearers break step, so that the litter does not bounce
-		BCL_Gait gait = BCL_GetGait(bearer, 0.37 * slot);
+		BCL_Gait gait = BCL_GetGait(bearer, STEP_PHASES[slot]);
 		gait.Update(bearer, timeSlice, turning);
 
 		rig.Begin(timeSlice);
 
-		// The leader walks on their own, except for bending down
+		// The leader walks on their own, except for bending down and for running like the others
+		float run = gait.GetRun();
 		if (!leader || crouch > 0.01)
 			gait.PoseLegs(rig, 0.05, crouch);
+		else if (run > 0)
+			PoseRunningLeader(rig, gait);
 
 		float lateral = m_aLateral[slot];
 		bool pair = Math.AbsFloat(lateral) > GetPairOffset() * 0.5;
 
 		// The free hand takes the rifle once the litter is up
 		BCL_HeldWeapon weapon = BCL_GetHeldWeapon(bearer);
+		weapon.SetPickup(m_iPickup);
 		float held = weapon.Update(pair && m_bManned && lift >= 1 && !turning, timeSlice);
 
 		// Bearing the weight
@@ -2014,7 +2097,7 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		float leanForward = GetLean(slot);
 
 		if (pair && !turning)
-			rig.Lean(lateral / GetPairOffset() * LEAN_PAIR * load, leanForward * load);
+			rig.Lean(lateral / GetPairOffset() * Math.Lerp(LEAN_PAIR, LEAN_PAIR_RUN, run) * load, leanForward * load);
 		else
 			rig.Lean(0, leanForward * load);
 
@@ -2050,7 +2133,7 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 
 				if (held > 0)
 				{
-					PoseRifle(rig, weapon, left, swing, held);
+					PoseRifle(rig, weapon, left, swing, held, run);
 					continue;
 				}
 
@@ -2058,8 +2141,10 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 				if (leader && crouch <= 0.01)
 					continue;
 
-				hanging = hanging + Vector(0, 0.05 * Math.AbsFloat(swing), 0.2 * swing);
-				rig.SetArm(left, hanging, Vector(side * 0.4, 0, -1), Vector(0, -1, 0.15 + 0.4 * swing), Vector(-side, 0, 0));
+				// With bent elbows when they run
+				hanging = vector.Lerp(hanging + Vector(0, 0.05 * Math.AbsFloat(swing), 0.2 * swing), Vector(side * (0.27 - 0.08 * swing), 1.05 + 0.08 * swing, 0.15 + 0.18 * swing), run);
+				vector pointing = vector.Lerp(Vector(0, -1, 0.15 + 0.4 * swing), Vector(-side * 0.25, 0.1 + 0.4 * swing, 1), run);
+				rig.SetArm(left, hanging, Vector(side * 0.4, 0, -1), pointing, Vector(-side, 0, 0));
 				continue;
 			}
 
@@ -2071,18 +2156,30 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 			if (turning)
 				handReach = reach * GetTurnReach(left, lateral, pair, pole);
 
-			rig.DropShoulder(left, SHOULDER_DROP * load * handReach);
+			rig.DropShoulder(left, Math.Lerp(SHOULDER_DROP, SHOULDER_DROP_RUN, run) * load * handReach);
 			vector grip = GetGripPoint(slot, pole);
 			vector hand[4];
-			rig.GetHandleGrip(left, rig.ToModel(grip.Multiply4(litter)), along, hand);
+			GetHandleHold(rig, slot, left, rig.ToModel(grip.Multiply4(litter)), along, hand);
 			vector fingers = hand[1] * -side;
 			vector palm = hand[2] * side;
 			rig.SetArm(left, vector.Lerp(hanging, hand[3], handReach), Vector(side * 0.35, 0, -1), vector.Lerp("0 -1 0.12", fingers, handReach), vector.Lerp(Vector(-side, 0, 0), palm, handReach));
-			rig.SetHandPose(left, BCL_EHandPose.HANDLE, handReach);
+			rig.SetHandPose(left, GetHandleHandPose(), handReach);
+			OnHandleHeld(rig, slot, left, pole, handReach);
 		}
 
 		weapon.PoseOnBack(rig);
 		rig.End();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! The head still looks where the player looks
+	protected void PoseRunningLeader(notnull BCL_CharacterRig rig, notnull BCL_Gait gait)
+	{
+		vector head[4];
+		rig.GetMatrix(BCL_EBone.HEAD, head);
+		gait.PoseLegs(rig, 0.05);
+		rig.SetRotation(BCL_EBone.HEAD, head[0], head[1], head[2]);
+		rig.Soften(gait.GetRun());
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -2099,23 +2196,23 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Rifle at the side with the muzzle down, the stock in front of the forearm
-	protected void PoseRifle(notnull BCL_CharacterRig rig, notnull BCL_HeldWeapon weapon, bool left, float swing, float held)
+	//! Rifle at the side with the muzzle down, held at its balance point, the stock beside the forearm
+	protected void PoseRifle(notnull BCL_CharacterRig rig, notnull BCL_HeldWeapon weapon, bool left, float swing, float held, float run = 0)
 	{
 		float side = 1;
 		if (left)
 			side = -1;
 
 		// The elbow stays bent and the arm goes along with the steps
-		vector grip = Vector(side * (0.33 - 0.02 * swing), 0.99 + 0.02 * swing, 0.17 + 0.09 * swing);
+		vector grip = vector.Lerp(Vector(side * 0.33, 0.87 + 0.01 * swing, 0.09 + 0.07 * swing), Vector(side * 0.33, 0.87 + 0.02 * swing, 0.13 + 0.09 * swing), run);
 
 		// Long ones are tilted more to stay off the ground
-		float down = 0.84 - 0.06 * swing;
+		float down = 0.62 - 0.06 * swing;
 		if (weapon.GetLength() > 0.1)
 			down = Math.Min(down, (grip[1] - 0.05 - MUZZLE_CLEARANCE) / weapon.GetLength());
 
-		vector muzzle = Vector(side * (0.16 - 0.05 * swing), -down, Math.Sqrt(1 - down * down));
-		vector top = Vector(side * 0.1, 0.4, 1);
+		vector muzzle = Vector(side * (0.06 - 0.03 * swing), -down, Math.Sqrt(1 - down * down));
+		vector top = Vector(side * 0.1, 1, 1);
 		vector hand[4];
 		weapon.GetHand(left, muzzle, top, hand);
 
@@ -2123,7 +2220,7 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		vector hanging = Vector(side * 0.29, 0.87, 0.02);
 		vector fingers = vector.Lerp("0 -1 0.15", hand[1] * -side, held);
 		vector palm = vector.Lerp(Vector(-side, 0, 0), hand[2] * side, held);
-		rig.SetArm(left, vector.Lerp(hanging, grip, held), Vector(side * 0.35, 0, -1), fingers, palm);
+		rig.SetArm(left, vector.Lerp(hanging, grip, held), Vector(side * 0.45, 0, -1), fingers, palm);
 		rig.SetHandPose(left, weapon.GetHandPose(), held);
 		weapon.Pose(rig, left, muzzle, top);
 	}
@@ -2302,8 +2399,13 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 		if (GetLeader())
 			rock = BCL_GetGait(GetLeader()).GetSway() * Smooth(m_fLift);
 
-		float nod = roll * 0.3 + rock * 0.06;
-		vector crown = vector.Lerp(Vector(0.1 + nod * 0.4, 0.16, -1), "0 -0.45 -1", Smooth(m_fHeadTilt));
+		// Everything that is not strapped down gives a little with the steps of runners
+		float bounce;
+		if (GetLeader())
+			bounce = BCL_GetGait(GetLeader()).GetBounce() * Smooth(m_fLift);
+
+		float nod = roll * 0.3 + rock * (0.06 + 2 * Math.AbsFloat(bounce));
+		vector crown = vector.Lerp(Vector(0.1 + nod * 0.4, 0.16 - 2 * bounce, -1), "0 -0.45 -1", Smooth(m_fHeadTilt));
 		vector face = vector.Lerp(Vector(0.22 + nod + twist, 1, 0.16), "0 1 -0.45", Smooth(m_fHeadTilt));
 		rig.SetHead(ToRigDir(rig, frame, crown), ToRigDir(rig, frame, face));
 		for (int i; i < 2; i++)
@@ -2314,10 +2416,10 @@ class BCL_LitterComponent : ACE_CarriableEntityComponent
 				side = -1;
 
 			vector hand = BCL_LitterLoading.GetWrist(side, hold);
-			rig.SetArm(left, ToRig(rig, frame, hand), ToRigDir(rig, frame, Vector(side, -0.35, 0.1)), ToRigDir(rig, frame, Vector(-side, -0.12, 0.25)), ToRigDir(rig, frame, "0 -1 0.1"));
+			rig.SetArm(left, ToRig(rig, frame, hand + vector.Up * (0.3 * bounce)), ToRigDir(rig, frame, Vector(side, -0.35, 0.1)), ToRigDir(rig, frame, Vector(-side, -0.12, 0.25)), ToRigDir(rig, frame, "0 -1 0.1"));
 			// On their side the lower leg lies on the ground and the upper one on the lower one
 			float spread = Math.Lerp(0.11, 0.15, Math.Max(side * roll, 0)) - 0.13 * Math.Max(-side * roll, 0);
-			rig.SetLeg(left, ToRig(rig, frame, Vector(side * spread, 0.21, 0.8)), ToRigDir(rig, frame, Vector(side * 0.35, 1, 0)), ToRigDir(rig, frame, Vector(side * 0.45, 1, 0.3)), ToRigDir(rig, frame, "0 0.3 -1"));
+			rig.SetLeg(left, ToRig(rig, frame, Vector(side * spread, 0.21, 0.8)), ToRigDir(rig, frame, Vector(side * 0.35, 1, 0)), ToRigDir(rig, frame, Vector(side * (0.45 + 4 * bounce) + rock * 0.05, 1, 0.3)), ToRigDir(rig, frame, "0 0.3 -1"));
 		}
 
 		if (limp > 0)

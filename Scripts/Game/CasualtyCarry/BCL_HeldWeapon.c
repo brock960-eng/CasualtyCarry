@@ -1,6 +1,6 @@
 //------------------------------------------------------------------------------------------------
-//! Shows the slung rifle of a bearer in their free hand, held by the pistol grip with the muzzle down.
-//! Machine guns are too heavy for that and stay on the back.
+//! Shows the slung rifle of a bearer in their free hand, held in front of the magazine with the muzzle down.
+//! Some prefer to leave it on the back. Machine guns are too heavy to hold and always stay there.
 //! The weapon stays in its inventory slot, only its place on the character changes.
 //! Purely visual, runs on every machine that shows the character.
 class BCL_HeldWeapon
@@ -13,9 +13,11 @@ class BCL_HeldWeapon
 	protected float m_fBlend;		//!< 0 on the back, 1 in the hand
 	protected float m_fSearchDelay;
 	protected int m_iSearches;
-	protected BCL_EHandPose m_ePose = BCL_EHandPose.RIFLE;
+	protected BCL_EHandPose m_ePose = BCL_EHandPose.CARRY_RIFLE;
 	protected float m_fLength;
 	protected bool m_bHoldable;		//!< Rifles only
+	protected bool m_bKeepsSlung;	//!< This soldier leaves it on the back this time
+	protected int m_iPickup = -1;
 	protected bool m_bInLap;		//!< It was drawn when they took hold, the game then keeps it in front of the stomach
 
 	// Where the game slings rifles
@@ -63,7 +65,7 @@ class BCL_HeldWeapon
 		if (!(m_Weapon.GetFlags() & EntityFlags.VISIBLE))
 			m_Manager.SetVisibleAllWeapons(true);
 
-		if (hold && m_bHoldable)
+		if (hold && m_bHoldable && !m_bKeepsSlung)
 		{
 			if (m_fBlend <= 0 && !m_bInLap)
 				m_Weapon.GetLocalTransform(m_aSlung);
@@ -78,6 +80,43 @@ class BCL_HeldWeapon
 		}
 
 		return GetBlend();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Decides whether they hold it or leave it on the back
+	//! \param[in] pickup number of the time the load is picked up, the same on all machines
+	void SetPickup(int pickup)
+	{
+		if (pickup == m_iPickup)
+			return;
+
+		m_iPickup = pickup;
+		m_bKeepsSlung = KeepsSlung(m_Character, pickup);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! A coin toss with the same result on all machines, without sending it
+	static bool KeepsSlung(notnull IEntity character, int pickup)
+	{
+		string seed = pickup.ToString();
+		RplComponent rpl = RplComponent.Cast(character.FindComponent(RplComponent));
+		if (rpl)
+			seed = Replication.FindItemId(rpl).AsString() + ":" + seed;
+
+		return Mix(seed);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected static bool Mix(string seed)
+	{
+		// Soldiers and pickups have numbers next to each other. RandomGenerator gives nearly the same for those.
+		int mixed = seed.Hash();
+		for (int i; i < 3; i++)
+		{
+			mixed = (mixed ^ (mixed >> 15)) * 739982445;
+		}
+
+		return (mixed >> 16) & 1;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -269,7 +308,7 @@ class BCL_HeldWeapon
 		m_iPivot = m_Weapon.GetPivot();
 		m_bInLap = m_iPivot == lapNode;
 		m_Weapon.GetLocalTransform(m_aSlung);
-		m_ePose = BCL_HandPose.FindForWeapon(m_Weapon);
+		m_ePose = BCL_HandPose.FindForCarry(m_Weapon);
 		vector mins, maxs;
 		m_Weapon.GetBounds(mins, maxs);
 		m_fLength = maxs[2];
@@ -296,7 +335,16 @@ class BCL_HeldWeapon
 			return true;
 
 		string name = BCL_HandPose.GetPrefabFileName(weapon);
-		return name.StartsWith("MG_") || name.Contains("LMG") || name.Contains("RPK");
+		if (name.StartsWith("MG_"))
+			return true;
+
+		foreach (string part : {"LMG", "HMG", "GPMG", "RPK", "RPD", "PKM", "PKP", "M249", "M240", "MINIMI"})
+		{
+			if (name.Contains(part))
+				return true;
+		}
+
+		return false;
 	}
 
 	//------------------------------------------------------------------------------------------------

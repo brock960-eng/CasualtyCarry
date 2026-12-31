@@ -634,6 +634,27 @@ class BCL_CharacterRig
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Where a posed hand holds something, in world space
+	//! \param[in] handCenter where it is in the space of the right hand
+	//! \param[out] along direction of the thing
+	void GetHeld(bool left, vector handCenter, out vector center, out vector along)
+	{
+		vector hand[4];
+		if (left)
+		{
+			GetMatrix(BCL_EBone.L_HAND, hand);
+			handCenter = -handCenter;
+		}
+		else
+		{
+			GetMatrix(BCL_EBone.R_HAND, hand);
+		}
+
+		center = ToWorld(handCenter.Multiply4(hand));
+		along = m_Character.VectorToParent(hand[0]);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected static void RotateMatrix(inout vector mat[4], vector axis, float degrees)
 	{
 		float sine = Math.Sin(degrees * Math.DEG2RAD);
@@ -671,6 +692,22 @@ class BCL_CharacterRig
 
 		// The head stays level
 		LeanBone(BCL_EBone.NECK1, right * 0.8, -forward * 0.8);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Go only part of the way from the animation of the game to what has been posed so far
+	void Soften(float weight)
+	{
+		if (weight >= 1)
+			return;
+
+		foreach (BCL_RigBone bone : m_aBones)
+		{
+			if (bone.m_bDriven)
+				BlendOffset(bone.m_aOffset, weight);
+
+			bone.m_bOutdated = true;
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------

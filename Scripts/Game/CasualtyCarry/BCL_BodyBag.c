@@ -14,14 +14,17 @@ class BCL_BodyBag
 
 	protected ref array<vector> m_aMovement = {};	//!< Four vectors for each of the first bones
 	protected ref array<vector> m_aGrips = {};		//!< Hands at the straps, in the world
+	protected ref array<vector> m_aGripAxes = {};	//!< Of the fists, from the little finger to the thumb
 	protected ref array<float> m_aHeld = {};
+	protected bool m_bHandsLater;					//!< Those who hold the straps are posed after the body
 	protected float m_fHanging;						//!< How far the free straps hang down
 
 	protected static const int STRAPS = 10;
 	protected static const int FIRST_BASE = 5;		//!< Bones of the seams the straps are sewn to
 	protected static const int FIRST_STRAP = 15;
-	protected static const float SIDE_LENGTH = 0.15;	//!< From the seam to the hand
-	protected static const float END_LENGTH = 0.18;
+	protected static const int FIRST_TIP = 25;		//!< Where both legs of a strap meet the rolled grip
+	protected static const float TAUT = 0.97;		//!< Length of a strap with its loop open
+	protected static const float GRIP_HALF = 0.046;	//!< Of the loop while a fist is in it
 
 	// Joints of the model, which lies on its back with the feet at the front
 	protected static const float HEIGHT = 0.12;
@@ -46,6 +49,12 @@ class BCL_BodyBag
 			"rim_l0", "rim_r0", "rim_l1", "rim_r1", "rim_l2", "rim_r2", "corner_head_l", "corner_head_r", "corner_foot_l", "corner_foot_r",
 			"side_l0", "side_r0", "side_l1", "side_r1", "side_l2", "side_r2", "end_head_l", "end_head_r", "end_foot_l", "end_foot_r"
 		};
+		for (int strap; strap < STRAPS; strap++)
+		{
+			names.Insert(names[FIRST_STRAP + strap] + "_a");
+			names.Insert(names[FIRST_STRAP + strap] + "_b");
+		}
+
 		foreach (string name : names)
 		{
 			TNodeId bone = animation.GetBoneIndex(name);
@@ -58,6 +67,7 @@ class BCL_BodyBag
 
 		m_aMovement.Resize(FIRST_BASE * 4);
 		m_aGrips.Resize(STRAPS);
+		m_aGripAxes.Resize(STRAPS);
 		m_aHeld.Resize(STRAPS);
 		if (!s_aBags)
 			s_aBags = {};
@@ -113,17 +123,24 @@ class BCL_BodyBag
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Takes effect with the next pose of the body
+	//! Call before posing the body, and FollowHands afterwards
 	void ClearGrips(float hanging)
 	{
+		m_bHandsLater = true;
 		m_fHanging = hanging;
 		foreach (int i, float held : m_aHeld)
 			m_aHeld[i] = 0;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	void SetGrip(int strap, vector hand, float held)
+	//! \param[in] hand middle of the fist, in the world
+	//! \param[in] axis the grip runs through the fist this way
+	void SetGrip(int strap, vector hand, vector axis, float held)
 	{
+		if (held < m_aHeld[strap])
+			return;
+
+		m_aGripAxes[strap] = axis;
 		m_aGrips[strap] = hand;
 		m_aHeld[strap] = held;
 	}
@@ -167,8 +184,20 @@ class BCL_BodyBag
 		SetBone(2, hips, back + thighs, pelvis[0], 0);
 		SetBone(3, knees, thighs, pelvis[0], KNEE);
 		SetBone(4, knees, feet - knees, pelvis[0], KNEE);
+		if (!m_bHandsLater)
+			FollowHands();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Straps go to the hands, which are posed after the body
+	void FollowHands()
+	{
+		if (!m_Model)
+			return;
+
+		m_bHandsLater = false;
 		for (int i; i < STRAPS; i++)
-			SetStrap(i, rig);
+			SetStrap(i);
 
 		m_Model.Update();
 	}
@@ -191,37 +220,18 @@ class BCL_BodyBag
 
 	//------------------------------------------------------------------------------------------------
 	//! The seam below a strap follows the body until the strap is tight, the strap points to the hand
-	protected void SetStrap(int strap, notnull BCL_CharacterRig rig)
+	protected void SetStrap(int strap)
 	{
-		// Where they are sewn on, seen from above with the feet at the front
-		float side = 1;
-		if (strap % 2 == 0)
-			side = -1;
-
-		vector sewn, outward;
+		// Where they are sewn on and point to, with the feet at the front
+		int tip = FIRST_TIP + strap * 2;
+		vector restA = m_aRest[tip * 4 + 3];
+		vector restB = m_aRest[tip * 4 + 7];
+		vector sewn = m_aRest[(FIRST_STRAP + strap) * 4 + 3];
+		vector outward = (restA + restB) * 0.5 - sewn;
+		float length = outward.Length() * TAUT;
+		outward[1] = 0;
+		outward.Normalize();
 		int bone = 0;
-		float length = SIDE_LENGTH;
-		if (strap < 6)
-		{
-			sewn = Vector(side * 0.393, 0.02, -0.647);
-			outward = Vector(side, 0, 0);
-			if (strap > 3)
-				sewn[2] = 0.78;
-			else if (strap > 1)
-				sewn[2] = 0.041;
-		}
-		else
-		{
-			length = END_LENGTH;
-			sewn = Vector(side * 0.345, 0.02, -1.07);
-			outward = "0 0 -1";
-			if (strap > 7)
-			{
-				sewn[2] = 1.17;
-				outward = "0 0 1";
-			}
-		}
-
 		if (sewn[2] > 0.5)
 			bone = 4;
 		else if (sewn[2] > -0.5)
@@ -236,7 +246,7 @@ class BCL_BodyBag
 		float held = m_aHeld[strap];
 		if (held > 0)
 		{
-			vector hand = rig.ToModel(m_aGrips[strap]);
+			vector hand = m_Body.CoordToLocal(m_aGrips[strap]);
 			vector line = hand - place;
 			float distance = line.Length();
 			if (distance > length)
@@ -263,6 +273,43 @@ class BCL_BodyBag
 		Math3D.MatrixInvMultiply4(rest, identity, inverse);
 		Math3D.MatrixMultiply4(current, inverse, movement);
 		ApplyMovement(FIRST_STRAP + strap, movement);
+		if (held <= 0)
+		{
+			ApplyMovement(tip, movement);
+			ApplyMovement(tip + 1, movement);
+			return;
+		}
+
+		// The loop opens around the fist
+		vector grip = m_Body.CoordToLocal(m_aGrips[strap]);
+		vector axis = m_Body.VectorToLocal(m_aGripAxes[strap]).Normalized();
+		vector flat = (restA - restB).Normalized().Multiply3(movement);
+		if (vector.Dot(axis, flat) < 0)
+			axis = -axis;
+
+		axis = vector.Lerp(flat, axis, held).Normalized();
+		BCL_CharacterRig.MatrixFromUpAndForward(BCL_CharacterRig.Cross(outward, restA - restB).Normalized(), outward, rest);
+		current[2] = BCL_CharacterRig.Perpendicular(direction, axis);
+		current[0] = axis;
+		if (vector.Dot(rest[0], restA - restB) < 0)
+			current[0] = -axis;
+
+		current[1] = BCL_CharacterRig.Cross(current[2], current[0]);
+		vector open[4];
+		for (int way = 1; way >= -1; way -= 2)
+		{
+			rest[3] = restA;
+			if (way < 0)
+				rest[3] = restB;
+
+			current[3] = vector.Lerp(rest[3].Multiply4(movement), grip + axis * (way * GRIP_HALF), held);
+			Math3D.MatrixInvMultiply4(rest, identity, inverse);
+			Math3D.MatrixMultiply4(current, inverse, open);
+			if (way > 0)
+				ApplyMovement(tip, open);
+			else
+				ApplyMovement(tip + 1, open);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------

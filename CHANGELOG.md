@@ -13,11 +13,12 @@
 - *Remove King LT* and *Remove oxygen mask* for people on the litter, with ACE Medical. The item goes into the inventory of the medic, or on the ground if there is no room.
 
 #### Changed
-- The body bag has a new model: a glossy black bag, zipped up completely, with handles on both sides and at the ends.
+- The body bag has a new model: a glossy black bag, zipped up completely, with loop handles on both sides and at the ends. Hands close around the loops, and the loops follow the hands.
 - One person can no longer carry a body bag on the shoulder. They drag it backward by the handles at one end. Two people carry it at the ends and four at the corners, like the litter. Two people at the same end turn round and pull it behind them, walking forward.
 - Putting a body in a bag takes 4 seconds on one knee.
 - Two-person carry: the rear carrier stands upright and a little further back, and the casualty leans back lower against them. The head of the casualty no longer hangs in front of the rear carrier's eyes in first person.
-- Litter with four people: the carriers run with proper steps at that speed, no longer in step with each other, and the arm with the rifle swings with their legs.
+- Litter and body bag with four people: all four run like a team under a load, with short quick steps, bent knees, the feet close to the ground and the shoulder at the litter pulled down. The litter dips and tilts with their steps and the casualty moves with it. They lean forward into the run.
+- The rifle in the free hand is carried between the magazine and the handguard, with the arm hanging down and the muzzle forward and down. The hand fits the M16 (also with a grenade launcher), M21, AK-74 and SVD. Each time, chance decides who holds their rifle like this and who leaves it slung on the back, and all players see the same. Machine guns are always slung.
 - The more gear is on the body, the heavier the bag. That slows one person down most and four people least.
 
 #### Fixed
