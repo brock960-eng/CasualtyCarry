@@ -22,7 +22,7 @@ An Arma Reforger mod for moving casualties and the dead faster with help. Two pe
 - **Walls:** the people at the rear and the litter do not go through walls, and turning takes time.
 - **Transport:** the folded litter goes in the launcher slot, visible on the back, or in a large backpack (ALICE or IIFS).
 - **Placing:** take the folded litter in both hands and a blue outline shows where it will stand.
-- **Weapons:** on the four-person carry, rifles go in the free hand and machine guns stay slung on the back.
+- **Weapons:** on the four-person carry, each rifle is either held in the free hand or slung on the back, at random. Machine guns are always slung.
 - **Weapon of the casualty:** whoever loads them picks up the weapon they dropped (up to 6 m away) and lays it on their chest. It is back in their inventory, so it is not lost.
 - **Arsenal:** the litter and the body bag are available to the US, USSR and FIA factions.
 
